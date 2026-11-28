@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -67,12 +67,17 @@ test('everyone else sees no uncertain column and loads no counts', async () => {
   expect(mocks.summary).not.toHaveBeenCalled();
 });
 
-test('the uncertain mode lists games with uncertain rules, rule-less ones too, and opens into their questions', async () => {
+test('the uncertain mode keeps every listed game, adds the rule-less ones, and opens into their questions', async () => {
   const user = userEvent.setup();
   writeSiteMode('uncertain');
   renderCatalog();
   await screen.findByText('丙遊戲');
-  expect(rowNames()).toEqual(['甲遊戲', '丙遊戲']);
+  expect(rowNames()).toEqual(['甲遊戲', '乙遊戲', '丙遊戲']);
+  // Switching back leaves out the game that has only uncertain rules.
+  act(() => writeSiteMode('wrong'));
+  await waitFor(() => expect(rowNames()).toEqual(['甲遊戲', '乙遊戲']));
+  act(() => writeSiteMode('uncertain'));
+  await screen.findByText('丙遊戲');
   await user.click(screen.getByText('丙遊戲'));
   expect(await screen.findByRole('link', { name: /平手怎麼算？/ })).toHaveAttribute('href', '/games/new-game');
   expect(mocks.list).toHaveBeenCalledWith('g-new');

@@ -80,21 +80,25 @@ export const CatalogPage = () => {
     return next;
   }, { replace: true });
 
-  // The uncertain mode lists the games with uncertain rules, rule-less ones included; both modes count them for admins.
+  // Both modes list every listed game, with its uncertain count for admins. The uncertain mode also
+  // lists games noted only as uncertain, which have no published rule and so are not in the catalog.
   const rows = useMemo<CatalogRow[]>(() => {
     const uncertainById = new Map((uncertainGames ?? []).map((entry) => [entry.gameId, entry]));
-    if (uncertainMode) {
-      const catalogById = new Map(games.map((game) => [game.id, game]));
-      return (uncertainGames ?? []).map((entry) => {
-        const listed = catalogById.get(entry.gameId);
-        const game: GameSummary = listed ?? { id: entry.gameId, slug: entry.slug, displayName: entry.displayName, englishName: entry.englishName ?? undefined, aliases: [], ruleCount: 0, updatedAt: entry.latestUpdatedAt };
-        return { game, ruleCount: listed?.ruleCount ?? 0, uncertainCount: entry.uncertainCount, uncheckedCount: entry.uncheckedCount, updatedAt: entry.latestUpdatedAt };
-      });
-    }
-    return games.map((game) => {
+    const listedRows = games.map((game): CatalogRow => {
       const entry = uncertainById.get(game.id);
-      return { game, ruleCount: game.ruleCount, uncertainCount: entry?.uncertainCount ?? 0, uncheckedCount: entry?.uncheckedCount ?? 0, updatedAt: game.latestRuleUpdatedAt ?? game.updatedAt };
+      const ruleUpdatedAt = game.latestRuleUpdatedAt ?? game.updatedAt;
+      return {
+        game, ruleCount: game.ruleCount, uncertainCount: entry?.uncertainCount ?? 0, uncheckedCount: entry?.uncheckedCount ?? 0,
+        updatedAt: uncertainMode && entry ? Math.max(ruleUpdatedAt, entry.latestUpdatedAt) : ruleUpdatedAt,
+      };
     });
+    if (!uncertainMode) return listedRows;
+    const listedIds = new Set(games.map((game) => game.id));
+    const uncertainOnly = (uncertainGames ?? []).filter((entry) => !listedIds.has(entry.gameId)).map((entry): CatalogRow => ({
+      game: { id: entry.gameId, slug: entry.slug, displayName: entry.displayName, englishName: entry.englishName ?? undefined, aliases: [], ruleCount: 0, updatedAt: entry.latestUpdatedAt },
+      ruleCount: 0, uncertainCount: entry.uncertainCount, uncheckedCount: entry.uncheckedCount, updatedAt: entry.latestUpdatedAt,
+    }));
+    return [...listedRows, ...uncertainOnly];
   }, [games, uncertainGames, uncertainMode]);
 
   const filteredRows = useMemo(() => {
@@ -218,7 +222,7 @@ export const CatalogPage = () => {
         <colgroup><col className="catalog-col-expand" /><col className="catalog-col-game" /><col className="catalog-col-english" /><col className="catalog-col-count" />{seesUncertain && <col className="catalog-col-uncertain" />}<col className="catalog-col-date" /></colgroup>
         <thead><tr><th aria-label="展開"></th>{sortHeader('name')}{sortHeader('english')}{sortHeader('rules')}{seesUncertain && sortHeader('uncertain')}{sortHeader('updated')}</tr></thead>
         <tbody>
-          {filteredRows.length === 0 && !error && <tr><td colSpan={columnCount} className="catalog-empty-cell">{uncertainMode && !gameQuery.trim() ? '還沒有不確定的規則。' : '找不到符合名稱的遊戲。'}</td></tr>}
+          {filteredRows.length === 0 && !error && <tr><td colSpan={columnCount} className="catalog-empty-cell">找不到符合名稱的遊戲。</td></tr>}
           {filteredRows.map(({ game, ruleCount, uncertainCount, uncheckedCount, updatedAt }) => <Fragment key={game.id}>
             <tr
               className={expandedGameId === game.id ? 'catalog-game-row expanded' : 'catalog-game-row'}
