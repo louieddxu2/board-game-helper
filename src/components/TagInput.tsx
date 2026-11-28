@@ -53,6 +53,15 @@ interface TagInputProps {
   detectionInput?: DetectionInput;
 }
 
+type TagTouch = {
+  id: number;
+  x: number;
+  y: number;
+  startedAt: number;
+  cancelled: boolean;
+  tapped: boolean;
+};
+
 export const TagInput = ({
   value,
   onChange,
@@ -67,6 +76,7 @@ export const TagInput = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const pendingCompositionEnterRef = useRef(false);
+  const tagTouch = useRef<TagTouch | null>(null);
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<TagSummary[]>([]);
   const [publicTags, setPublicTags] = useState<TagSummary[]>([]);
@@ -159,35 +169,61 @@ export const TagInput = ({
     setSuggestionPosition({ top: rect.bottom + 5, left, width });
   }, []);
 
+  const openSuggestions = () => {
+    setOpen(true);
+    updateSuggestionPosition();
+  };
+
   useEffect(() => {
+    if (!showSuggestions) return;
     const visualViewport = window.visualViewport;
-    const handleVisualViewportChange = () => {
-      if (document.activeElement === inputRef.current && value.length < 6 && hasSuggestionContent) setOpen(true);
-      updateSuggestionPosition();
-    };
-    if (showSuggestions) {
-      updateSuggestionPosition();
-      window.addEventListener('resize', updateSuggestionPosition);
-      window.addEventListener('scroll', updateSuggestionPosition, true);
-    }
-    visualViewport?.addEventListener('resize', handleVisualViewportChange);
-    visualViewport?.addEventListener('scroll', handleVisualViewportChange);
+    updateSuggestionPosition();
+    window.addEventListener('resize', updateSuggestionPosition);
+    window.addEventListener('scroll', updateSuggestionPosition, true);
+    visualViewport?.addEventListener('resize', updateSuggestionPosition);
+    visualViewport?.addEventListener('scroll', updateSuggestionPosition);
     return () => {
       window.removeEventListener('resize', updateSuggestionPosition);
       window.removeEventListener('scroll', updateSuggestionPosition, true);
-      visualViewport?.removeEventListener('resize', handleVisualViewportChange);
-      visualViewport?.removeEventListener('scroll', handleVisualViewportChange);
+      visualViewport?.removeEventListener('resize', updateSuggestionPosition);
+      visualViewport?.removeEventListener('scroll', updateSuggestionPosition);
     };
-  }, [hasSuggestionContent, showSuggestions, updateSuggestionPosition, value.length]);
+  }, [showSuggestions, updateSuggestionPosition]);
 
-  return <div className="tag-input" ref={containerRef}>
+  const cancelTouch = () => { if (tagTouch.current) tagTouch.current.cancelled = true; };
+  return <div className="tag-input" ref={containerRef}
+    onPointerDownCapture={(event) => {
+      if (event.pointerType === 'touch' && !event.isPrimary) { cancelTouch(); return; }
+      tagTouch.current = event.pointerType === 'touch' ? {
+        id: event.pointerId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp, cancelled: false, tapped: false,
+      } : null;
+    }}
+    onPointerMoveCapture={(event) => {
+      const touch = tagTouch.current;
+      if (touch?.id === event.pointerId && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 10) cancelTouch();
+    }}
+    onPointerCancelCapture={cancelTouch} onContextMenuCapture={cancelTouch}
+    onPointerUpCapture={(event) => {
+      const touch = tagTouch.current;
+      if (touch?.id === event.pointerId) touch.tapped = !touch.cancelled && event.timeStamp - touch.startedAt < 500;
+    }}>
     <label htmlFor={id}>{label} <small className="muted">({value.length}/6{value.length >= 6 ? '，已達上限' : ''})</small></label>
     <div className="tag-composer">
       {value.map((tag) => <span className="tag-chip selected" key={tag.id ?? tag.name}>#{tag.name}<button type="button" aria-label={`移除標籤 ${tag.name}`} onClick={() => onChange(value.filter((item) => item !== tag))}>×</button></span>)}
       <input ref={inputRef} id={id} value={query} disabled={value.length >= 6} placeholder={value.length >= 6 ? '已達 6 個標籤上限' : (value.length ? '再加一個…' : '搜尋時機、補牌、平手…')}
         role="combobox" aria-expanded={open} aria-controls={`${id}-list`} autoComplete="off" enterKeyHint="enter"
-        onFocus={() => { setOpen(true); updateSuggestionPosition(); }} onPointerDown={() => { setOpen(true); updateSuggestionPosition(); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+        onFocus={() => {
+          if (!tagTouch.current && !window.matchMedia?.('(any-pointer: coarse)').matches) openSuggestions();
+        }}
+        onClick={() => {
+          // Some touch gestures still emit a compatibility click after release.
+          const touch = tagTouch.current;
+          if (!touch || touch.tapped && !touch.cancelled) openSuggestions();
+        }}
+        onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
         onKeyDown={(event) => {
+          tagTouch.current = null;
+          if (event.key === 'ArrowDown' && !open) { event.preventDefault(); openSuggestions(); }
           if (event.key === 'Enter') {
             event.preventDefault();
             event.stopPropagation();

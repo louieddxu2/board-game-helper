@@ -45,6 +45,8 @@ describe('TagInput recommendations', () => {
     expect(view.queryByRole('listbox')).not.toBeInTheDocument();
 
     fireEvent.pointerDown(input);
+    expect(view.queryByRole('listbox')).not.toBeInTheDocument();
+    fireEvent.click(input);
     await vi.waitFor(() => expect(view.getByRole('listbox')).toBeVisible());
   });
 
@@ -67,11 +69,13 @@ describe('TagInput recommendations', () => {
       const listbox = await view.findByRole('listbox');
       expect(listbox).toHaveStyle({ top: '39px' });
 
-      fireEvent.keyDown(input, { key: 'Escape' });
-      expect(view.queryByRole('listbox')).not.toBeInTheDocument();
       bottom = 54;
       visualViewport.dispatchEvent(new Event('resize'));
       await vi.waitFor(() => expect(view.getByRole('listbox')).toHaveStyle({ top: '59px' }));
+
+      fireEvent.keyDown(input, { key: 'Escape' });
+      visualViewport.dispatchEvent(new Event('scroll'));
+      expect(view.queryByRole('listbox')).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(window, 'visualViewport', { configurable: true, value: previousVisualViewport });
     }

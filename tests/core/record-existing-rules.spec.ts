@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { GameDetail } from '../../src/shared/types';
+import type { GameDetail, TagSummary } from '../../src/shared/types';
 
 test.use({ viewport: { width: 373, height: 754 }, deviceScaleFactor: 2.9, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
 
@@ -12,13 +12,16 @@ const game: GameDetail = {
   ],
 };
 
-const openRecordPage = async (page: Page) => {
+const openRecordPage = async (page: Page, tags: TagSummary[] = []) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: {
     user: { id: 'drawer-editor', roles: ['editor'], maskedEmail: 'e***r@example.com', nickname: '東東', showNickname: true },
     googleClientId: null, localDevLogin: false,
   } }));
   await page.route(/\/api\/games\/drawer-game(\?.*)?$/, (route) => route.fulfill({ json: { game, rulesComplete: true } }));
-  await page.route('**/api/tags?*', (route) => route.fulfill({ json: { tags: [] } }));
+  await page.route('**/api/tags/changes?*', (route) => route.fulfill({ json: {
+    changes: tags.map((tag, index) => ({ tagId: tag.id, catalogVersion: index + 1, deleted: false, tag })),
+    throughVersion: tags.length, hasMore: false,
+  } }));
   await page.goto('/add?game=drawer-game');
   const open = page.getByRole('button', { name: '對照既有規則 3' });
   await expect(open).toBeVisible();
@@ -161,6 +164,44 @@ test('keeps a vertical scroll of the list from closing the drawer', { tag: '@ui'
   await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
 });
 
+const sampleTag = { id: 'scoring', slug: 'scoring', name: '計分' };
+
+test('keeps tag suggestions closed through a swipe and a long press, then opens on a tap', { tag: '@ui' }, async ({ page }) => {
+  await openRecordPage(page, [sampleTag]);
+  await expect(page.getByRole('button', { name: '加入標籤 計分' })).toBeVisible();
+  const field = page.getByRole('combobox', { name: /標籤/ });
+  await field.scrollIntoViewIfNeeded();
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: { x: number; y: number }) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+  const point = async () => {
+    const box = (await field.boundingBox())!;
+    return { x: box.x + 30, y: box.y + box.height / 2 };
+  };
+
+  const start = await point();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await touch('touchStart', start);
+  await expect(field).toHaveAttribute('aria-expanded', 'false');
+  for (const distance of [40, 85, 130]) await touch('touchMove', { ...start, y: start.y - distance });
+  await touch('touchEnd');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore + 50);
+  await expect(field).toHaveAttribute('aria-expanded', 'false');
+
+  await field.scrollIntoViewIfNeeded();
+  await touch('touchStart', await point());
+  await page.waitForTimeout(550);
+  await expect(field).toHaveAttribute('aria-expanded', 'false');
+  await touch('touchEnd');
+  await expect(field).toHaveAttribute('aria-expanded', 'false');
+
+  await field.tap();
+  await expect(field).toBeFocused();
+  await expect(page.getByRole('option', { name: '#計分' })).toBeVisible();
+  await page.keyboard.insertText('計');
+  await expect(field).toHaveValue('計');
+});
+
 test.describe('desktop with reduced motion', () => {
   test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
 
@@ -178,5 +219,15 @@ test.describe('desktop with reduced motion', () => {
     await expect(open).toBeFocused();
     await expect(page.locator('body')).not.toHaveAttribute('data-drawer-enter', 'true');
     await expect(page.locator('body')).not.toHaveAttribute('data-drawer-exit', 'true');
+  });
+
+  test('opens tag suggestions on click and filters immediately when the user types', { tag: '@ui' }, async ({ page }) => {
+    await openRecordPage(page, [sampleTag]);
+    const field = page.getByRole('combobox', { name: /標籤/ });
+    await field.click();
+    await expect(field).toBeFocused();
+    await expect(page.getByRole('option', { name: '#計分' })).toBeVisible();
+    await page.keyboard.insertText('計');
+    await expect(field).toHaveValue('計');
   });
 });
