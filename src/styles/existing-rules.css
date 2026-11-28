@@ -6,11 +6,10 @@
 
 .rule-input-statement { display: grid; gap: 8px; min-width: 0; }
 .rule-input-statement > label { font-size: 13px; font-weight: 700; }
-.rule-input-statement-row { display: grid; min-width: 0; }
-.has-link-space .rule-input-statement-row { grid-template-columns: minmax(0, 1fr) 64px; column-gap: 8px; }
-.rule-links-action { align-self: center; display: flex; justify-content: center; align-items: center; gap: 4px; padding: 2px; border: 1px solid var(--green); border-radius: 8px; background: var(--white); color: var(--green); font-size: 12px; font-weight: 700; line-height: 1.16; cursor: pointer; }
-.rule-links-action b { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 9px; background: var(--green); color: var(--white); font-size: 11px; }
-.rule-link-picker { gap: 14px; }
+.rule-links-action { position: relative; grid-column: 3; place-self: center; display: grid; justify-items: center; align-content: center; gap: 2px; width: 26px; min-height: 44px; padding: 2px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--green); font-size: 11px; font-weight: 700; line-height: 1.1; cursor: pointer; }
+.rule-input.active > .rule-links-action { align-self: start; margin-top: 28px; }
+.rule-links-action::before { content: ''; position: absolute; inset: 0 -10px; }
+.rule-links-action b { display: grid; place-items: center; min-width: 12px; height: 12px; padding: 0 2px; border-radius: 8px; background: var(--green); color: var(--white); font-size: 9px; }
 .rule-link-draft-preview, .rule-link-candidate { padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); min-width: 0; }
 .rule-link-draft-preview h3 { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
 .rule-link-draft-preview p { margin: 0; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -21,6 +20,7 @@
 .rule-link-term::before { content: ''; position: absolute; inset: -9px 0; }
 .rule-link-picker-heading { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; color: var(--green); font-size: 14px; }
 .rule-link-picker-heading > span { display: inline-grid; place-items: center; flex: 0 0 20px; height: 20px; border-radius: 50%; background: var(--green); color: var(--white); font-size: 12px; }
+.rule-link-group[data-selected="true"] .rule-link-picker-heading { font-weight: 800; }
 .rule-link-candidates { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .rule-link-candidate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .rule-link-candidate-text { display: grid; gap: 4px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: start; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -55,6 +55,7 @@ button.rule-link-candidate-text { cursor: pointer; }
 .existing-rules-search { padding: 8px 14px; border-radius: 99px; font-size: 14px; }
 /* The list owns scrolling, so it also declares which gestures stay native. */
 .existing-rules-list { flex: 1; display: grid; align-content: start; gap: 8px; margin: 0; padding: 10px; overflow-y: auto; touch-action: pan-y pinch-zoom; list-style: none; }
+.existing-rules-list.rule-link-picker { gap: 14px; }
 .existing-rule { display: grid; gap: 4px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .existing-rule:has(.existing-rule-similar) { border-color: #e3a15b; box-shadow: 0 0 0 2px rgba(233, 180, 76, .22); }
 .existing-rule-statement { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.5; white-space: pre-line; }

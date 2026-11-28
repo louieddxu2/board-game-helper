@@ -295,7 +295,7 @@ button.compact-attribute:hover { border-color: var(--green); background: #e3dccf
 .rule-input-list { border-top: 1px solid var(--line); padding-top: 25px; }
 .list-heading { display: flex; align-items: center; justify-content: space-between; }
 .list-heading h2 { font-size: 17px; letter-spacing: 0; }
-.rule-input { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; margin-bottom: 13px; }
+.rule-input { --rule-input-rail: 34px; display: grid; grid-template-columns: var(--rule-input-rail) minmax(0, 1fr) var(--rule-input-rail); gap: 8px; margin-bottom: 13px; }
 .rule-input + .rule-input { border-top: 1px dashed #b9b1a4; padding-top: 16px; margin-top: 16px; }
 .rule-input-fields { display: grid; gap: 8px; min-width: 0; }
 .rule-input-fields > label, .record-game-fields > label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }

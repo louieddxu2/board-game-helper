@@ -5,9 +5,9 @@ const source = '先檢查 Town Hall 的位置。';
 const target = 'Town Hall 在這一局不算城市。';
 const link = { start: source.indexOf('Town Hall'), text: 'Town Hall' };
 
-const createGame = async (page: Page) => {
+const createGame = async (page: Page, statements = [target]) => {
   const response = await page.request.post('/api/submissions', { data: {
-    newGame: { displayName: `規則關聯 ${crypto.randomUUID()}` }, idempotencyKey: crypto.randomUUID(), rules: [{ statement: target }],
+    newGame: { displayName: `規則關聯 ${crypto.randomUUID()}` }, idempotencyKey: crypto.randomUUID(), rules: statements.map(statement => ({ statement })),
   } });
   expect(response.status()).toBe(201);
   return await response.json() as { gameId: string; gameSlug: string; ruleIds: string[] };
@@ -30,11 +30,19 @@ for (const mobile of [true, false]) {
       const action = page.getByRole('button', { name: /第 1 條的關聯規則/ });
       await expect(action).toHaveCount(0);
       const box = (await field.boundingBox())!;
-      await activate(page.getByRole('textbox', { name: '補充說明' }));
+      const details = page.getByRole('textbox', { name: '補充說明' });
+      await activate(details);
       await expect(action).toContainText('?');
       const actionBox = (await action.boundingBox())!;
+      const numberRail = (await page.locator('.rule-input-rail').boundingBox())!;
+      const label = (await action.locator('span').boundingBox())!;
+      const indicator = (await action.locator('b').boundingBox())!;
       expect(actionBox.x).toBeGreaterThanOrEqual(box.x + box.width);
+      expect(actionBox.width).toBeLessThanOrEqual(26);
+      expect(indicator.y).toBeGreaterThanOrEqual(label.y + label.height);
+      expect(actionBox.x + actionBox.width / 2 - (box.x + box.width)).toBeCloseTo(box.x - (numberRail.x + numberRail.width / 2));
       expect((await field.boundingBox())!.width).toBe(box.width);
+      expect((await details.boundingBox())!.width).toBe(box.width);
 
       await activate(action);
       const drawer = page.getByRole('dialog', { name: '加入關聯規則' });
@@ -112,3 +120,67 @@ for (const mobile of [true, false]) {
     });
   });
 }
+
+test.describe('mobile record editor', () => {
+  test.use({ serviceWorkers: 'block', viewport: { width: 373, height: 667 }, isMobile: true, hasTouch: true });
+
+  test('shows all matching statements together and links each marked term independently', { tag: '@ui' }, async ({ page }) => {
+    expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+    const sailingRules = ['航海許可在港口取得。', '換發航海許可時記得繳費。'];
+    const game = await createGame(page, [target, ...sailingRules]);
+    await page.goto(`/add?game=${encodeURIComponent(game.gameSlug)}`);
+    await expect(page.getByRole('button', { name: '對照既有規則 3' })).toBeVisible();
+    await page.getByRole('textbox', { name: '正確規則 *' }).tap();
+    await page.keyboard.insertText('Town Hall 有特例。航海許可可以延後檢查。');
+    await page.getByRole('textbox', { name: '補充說明' }).tap();
+    const action = page.getByRole('button', { name: /第 1 條的關聯規則/ });
+    await action.tap();
+    const drawer = page.getByRole('dialog', { name: '加入關聯規則' });
+    for (const statement of [target, ...sailingRules]) {
+      await expect(drawer.getByText(statement)).toBeVisible();
+    }
+    const townWord = drawer.getByRole('button', { name: '1 Town Hall' });
+    const sailingWord = drawer.getByRole('button', { name: '2 航海許可' });
+    await sailingWord.tap();
+    await expect(sailingWord).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.getByText(target)).toBeVisible();
+    for (const statement of [target, sailingRules[1]]) {
+      const row = drawer.getByRole('listitem').filter({ hasText: statement });
+      await row.getByRole('button', { name: '建立', exact: true }).tap();
+      await expect(row.getByRole('button', { name: '已建立，移除連結' })).toBeVisible();
+    }
+    await expect(townWord).toHaveAccessibleName('1 Town Hall，已建立連結');
+    await expect(sailingWord).toHaveAccessibleName('2 航海許可，已建立連結');
+    await drawer.getByRole('button', { name: '關閉', exact: true }).tap();
+    await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 2 條');
+  });
+
+  test('brings the second expanded rule field into view above the fixed submit bar', { tag: '@ui' }, async ({ page }) => {
+    expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+    const game = await createGame(page);
+    await page.goto(`/add?game=${encodeURIComponent(game.gameSlug)}`);
+    await expect(page.getByRole('button', { name: '對照既有規則 1' })).toBeVisible();
+    const field = page.getByRole('textbox', { name: '正確規則 *' });
+    const add = page.getByRole('button', { name: '＋新增一條規則' });
+    await field.tap();
+    await page.keyboard.insertText('第一條測試規則。');
+    await add.tap();
+    await expect(field).toBeFocused();
+    await page.keyboard.insertText('第二條測試規則。');
+    await page.getByRole('button', { name: '第一條測試規則。' }).tap();
+    const second = page.getByRole('button', { name: '第二條測試規則。' });
+    await second.evaluate(button => {
+      const footer = document.querySelector('.sticky-submit')!.getBoundingClientRect();
+      window.scrollBy({ top: button.getBoundingClientRect().bottom - footer.top + 8, behavior: 'instant' });
+    });
+    await second.tap();
+    await expect(field).toHaveValue('第二條測試規則。');
+    await expect(field).toBeFocused();
+    expect(await field.evaluate(input => {
+      const bounds = input.closest('.rule-input-statement')!.getBoundingClientRect();
+      const footer = document.querySelector('.sticky-submit')!.getBoundingClientRect();
+      const viewport = window.visualViewport!;
+      return bounds.top >= viewport.offsetTop && bounds.bottom <= Math.min(footer.top, viewport.offsetTop + viewport.height);
+    })).toBe(true);
+  });
+});

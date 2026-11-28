@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { RuleLinkCandidate, RuleLinkSuggestion } from '../lib/ruleLinkSuggestions';
 import { MAX_RULE_LINKS, type RuleLink } from '../shared/ruleLinks';
 import type { RuleCard } from '../shared/types';
@@ -38,12 +38,24 @@ const Candidate = ({ rule, match, established, disabled, onToggle }: {
 };
 
 export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; rules: readonly RuleCard[] }) => {
+  const pickerRef = useRef<HTMLDivElement>(null);
   const [selectedStart, setSelectedStart] = useState<number>();
   const selected = draft.suggestions.find(suggestion => suggestion.start === selectedStart) ?? draft.suggestions[0];
-  const ordinal = selected ? draft.suggestions.indexOf(selected) + 1 : 0;
   const getLink = (start: number) => draft.links.find(link => link.start === start);
+  const selectGroup = (start: number) => {
+    setSelectedStart(start);
+    const picker = pickerRef.current;
+    const group = picker?.querySelector<HTMLElement>(`[data-rule-link-start="${start}"]`);
+    if (!picker || !group) return;
+    const view = picker.getBoundingClientRect();
+    const bounds = group.getBoundingClientRect();
+    if (bounds.top < view.top || bounds.bottom > view.bottom) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      picker.scrollBy({ top: bounds.top - view.top - 10, behavior: reducedMotion ? 'instant' : 'smooth' });
+    }
+  };
   let cursor = 0;
-  return <div className="existing-rules-list rule-link-picker">
+  return <div ref={pickerRef} className="existing-rules-list rule-link-picker">
     <section className="rule-link-draft-preview" aria-label={`第 ${draft.number} 條草稿`}>
       <h3>第 {draft.number} 條草稿</h3>
       <p>{draft.suggestions.map(({ start, text }, index) => {
@@ -51,22 +63,24 @@ export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; 
         cursor = start + text.length;
         const linked = Boolean(getLink(start));
         return <Fragment key={start}>{before}<button type="button" className="rule-link-term" aria-pressed={selected?.start === start}
-          aria-label={`${index + 1} ${text}${linked ? '，已建立連結' : ''}`} onClick={() => setSelectedStart(start)}>
+          aria-label={`${index + 1} ${text}${linked ? '，已建立連結' : ''}`} onClick={() => selectGroup(start)}>
           <span>{text}</span><small aria-hidden="true">{index + 1}{linked && '✓'}</small>
         </button></Fragment>;
       })}{draft.statement.slice(cursor)}</p>
     </section>
-    {selected && <section aria-live="polite">
-      <h3 className="rule-link-picker-heading"><span aria-hidden="true">{ordinal}</span>{selected.text}</h3>
-      <ul className="rule-link-candidates">{selected.candidates.map(candidate => {
-        const current = getLink(selected.start);
-        const established = current?.targetRuleId === candidate.ruleId;
-        const rule = rules.find(item => item.id === candidate.ruleId);
-        if (!rule && !established) return null;
-        return <Candidate key={`${selected.start}:${candidate.ruleId}`} rule={rule} match={candidate} established={established}
-          disabled={!established && !current && draft.links.length >= MAX_RULE_LINKS}
-          onToggle={() => draft.onToggle({ start: selected.start, text: selected.text, targetRuleId: candidate.ruleId })} />;
-      })}</ul>
-    </section>}
+    {draft.suggestions.map(({ start, text, candidates }, index) => {
+      const current = getLink(start);
+      return <section key={start} className="rule-link-group" data-rule-link-start={start} data-selected={selected?.start === start}>
+        <h3 className="rule-link-picker-heading"><span aria-hidden="true">{index + 1}</span>{text}</h3>
+        <ul className="rule-link-candidates">{candidates.map(candidate => {
+          const established = current?.targetRuleId === candidate.ruleId;
+          const rule = rules.find(item => item.id === candidate.ruleId);
+          if (!rule && !established) return null;
+          return <Candidate key={candidate.ruleId} rule={rule} match={candidate} established={established}
+            disabled={!established && !current && draft.links.length >= MAX_RULE_LINKS}
+            onToggle={() => draft.onToggle({ start, text, targetRuleId: candidate.ruleId })} />;
+        })}</ul>
+      </section>;
+    })}
   </div>;
 };

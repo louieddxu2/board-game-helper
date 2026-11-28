@@ -89,7 +89,24 @@ export const AddPage = () => {
     const id = focusRuleAfterRender.current;
     if (!id) return;
     focusRuleAfterRender.current = null;
-    inputRefs.current[id]?.focus();
+    const input = inputRefs.current[id];
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    const field = input.closest('.rule-input-statement');
+    if (!field) return;
+    const bounds = field.getBoundingClientRect();
+    if (!bounds.height) return;
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop ?? 0;
+    const bottom = top + (viewport?.height ?? window.innerHeight);
+    const submit = input.closest('.add-page')?.querySelector('.sticky-submit');
+    const submitPosition = submit && getComputedStyle(submit).position;
+    const visibleBottom = submit && (submitPosition === 'fixed' || submitPosition === 'sticky')
+      ? Math.min(bottom, submit.getBoundingClientRect().top) : bottom;
+    // Focus alone can leave the label or the field behind the sticky submit bar.
+    if (bounds.top < top + 10 || bounds.bottom > visibleBottom - 10) {
+      window.scrollBy({ top: bounds.top - top - 12, behavior: 'instant' });
+    }
   });
   const draftSnapshot = useMemo<Omit<DraftRecord, 'id'>>(() => ({
     game: game ? { id: game.id, slug: game.slug, displayName: game.displayName, englishName: game.englishName } : undefined,
@@ -487,7 +504,7 @@ export const AddPage = () => {
           aria-label={`第 ${index + 1} 條的關聯規則，${linkCount ? `已建立 ${linkCount} 條` : '有候選'}`} aria-haspopup="dialog" onClick={() => openExistingRules(rule.id)}>
           <span>關聯<br />規則</span><b aria-hidden="true">{linkCount || '?'}</b>
         </button>;
-        return <div className={`rule-input ${active ? 'active' : 'collapsed'}${shownExistingRules.length || linkCount ? ' has-link-space' : ''}`} key={rule.id}>
+        return <div className={`rule-input ${active ? 'active' : 'collapsed'}`} key={rule.id}>
           <div className="rule-input-rail">
             <span className="rule-number">{index + 1}</span>
             {active && <button type="button" className="rule-remove-button" onClick={() => removeRule(rule.id)} aria-label={`移除第 ${index + 1} 條`}>
@@ -497,17 +514,14 @@ export const AddPage = () => {
             </button>}
           </div>
           {active ? <div className="rule-input-fields">
-            <div className="rule-input-statement-row">
-              <div className="rule-input-statement">
-                <label htmlFor={`rule-${rule.id}`}>{zhTWCopy.terms.correctRule} *</label>
-                <textarea id={`rule-${rule.id}`} ref={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement}
-                  onBlur={(event) => compareRuleLinks(rule.id, event.currentTarget.value)}
-                  onChange={(event) => {
-                    const statement = event.target.value;
-                    setRule(rule.id, { statement, ...(rule.ruleLinks?.length ? { ruleLinks: rebaseRuleLinks(rule.statement, statement, rule.ruleLinks) } : {}) });
-                  }} />
-              </div>
-              {linkButton}
+            <div className="rule-input-statement">
+              <label htmlFor={`rule-${rule.id}`}>{zhTWCopy.terms.correctRule} *</label>
+              <textarea id={`rule-${rule.id}`} ref={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement}
+                onBlur={(event) => compareRuleLinks(rule.id, event.currentTarget.value)}
+                onChange={(event) => {
+                  const statement = event.target.value;
+                  setRule(rule.id, { statement, ...(rule.ruleLinks?.length ? { ruleLinks: rebaseRuleLinks(rule.statement, statement, rule.ruleLinks) } : {}) });
+                }} />
             </div>
             <label>{zhTWCopy.terms.mistakeSituation}<textarea rows={2} value={rule.commonMistake ?? ''} onChange={(event) => setRule(rule.id, { commonMistake: event.target.value })} /></label>
             <label>補充說明<textarea rows={2} value={rule.details ?? ''} onChange={(event) => setRule(rule.id, { details: event.target.value })} /></label>
@@ -518,10 +532,8 @@ export const AddPage = () => {
               variants={selectedGameId && gameEditionOptions?.gameId === selectedGameId ? gameEditionOptions.variants : []}
               onChange={(editionNotes) => setRule(rule.id, { editionNotes })} />
             <div className="two-columns"><label>來源名稱<input value={rule.sourceLabel ?? ''} onChange={(event) => setRule(rule.id, { sourceLabel: event.target.value })} /></label><label>資料網址<input type="url" value={rule.sourceUrl ?? ''} onChange={(event) => setRule(rule.id, { sourceUrl: event.target.value })} /></label></div>
-          </div> : <div className="rule-input-statement-row">
-            <button type="button" className="rule-input-summary" onClick={() => { setActiveRuleId(rule.id); focusRuleAfterRender.current = rule.id; }}>{rule.statement.trim() || `新增${zhTWCopy.terms.correctRule}`}</button>
-            {linkButton}
-          </div>}
+          </div> : <button type="button" className="rule-input-summary" onClick={() => { setActiveRuleId(rule.id); focusRuleAfterRender.current = rule.id; }}>{rule.statement.trim() || `新增${zhTWCopy.terms.correctRule}`}</button>}
+          {linkButton}
         </div>;
       })}
       <button type="button" className="add-row-button" onClick={() => addRuleAfter()}>＋新增一條規則</button>
