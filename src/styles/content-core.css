@@ -295,12 +295,13 @@ button.compact-attribute:hover { border-color: var(--green); background: #e3dccf
 .rule-input-list { border-top: 1px solid var(--line); padding-top: 25px; }
 .list-heading { display: flex; align-items: center; justify-content: space-between; }
 .list-heading h2 { font-size: 17px; letter-spacing: 0; }
-.list-heading > span { font-size: 12px; background: var(--cream); border-radius: 100px; padding: 5px 10px; }
-.rule-input { display: grid; grid-template-columns: 34px 1fr 30px; gap: 8px; margin-bottom: 13px; }
+.rule-input { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; margin-bottom: 13px; }
 .rule-input + .rule-input { border-top: 1px dashed #b9b1a4; padding-top: 16px; margin-top: 16px; }
 .rule-input-fields { display: grid; gap: 8px; min-width: 0; }
 .rule-input-fields > label, .record-game-fields > label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+.rule-input-rail { display: grid; justify-items: center; align-self: start; min-width: 0; }
 .rule-input.collapsed { align-items: center; }
+.rule-input.collapsed .rule-input-rail { align-self: center; }
 .rule-input.collapsed .rule-number { margin-top: 0; }
 .rule-input-summary { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; border: 1px solid var(--line); border-radius: 11px; background: var(--white); color: var(--ink); padding: 12px 13px; cursor: pointer; }
 .rule-input-summary:hover { border-color: var(--yellow); }
@@ -337,7 +338,9 @@ textarea:focus, input:focus, select:focus { border-color: var(--yellow); box-sha
 .tag-suggestions-portal { position: fixed; z-index: 1001; max-height: min(340px, calc(100dvh - 16px)); overflow: auto; }
 .tag-suggestions button { border: 0; background: none; text-align: left; border-radius: 8px; padding: 9px 10px; cursor: pointer; display: flex; justify-content: space-between; }
 .tag-suggestions button:hover { background: var(--cream); }
-.remove-button { border: 0; background: none; color: #9b8f82; font-size: 24px; cursor: pointer; align-self: start; padding-top: 6px; }
+.rule-remove-button { display: grid; place-items: center; width: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: #a52f23; cursor: pointer; }
+.rule-remove-button:hover { background: #f7d8d1; }
+.rule-remove-button svg { width: 18px; height: 18px; }
 .add-row-button { width: 100%; margin-left: 0; padding: 13px; border: 1px dashed #9ba69e; border-radius: 12px; background: transparent; color: var(--green); font-weight: 700; cursor: pointer; }
 .shared-fields { display: grid; gap: 16px; padding: 34px 0; }
 .more-fields, .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }

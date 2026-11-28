@@ -26,6 +26,7 @@ const openRecordPage = async (page: Page) => {
 };
 
 const drawer = (page: Page) => page.getByRole('dialog', { name: '聖瑪利亞號・既有 3 條規則' });
+const drawerLayer = (page: Page) => page.locator('.existing-rules-layer');
 // The drawer slides in; gestures are measured from where it rests.
 const settled = async (page: Page) => {
   const panel = drawer(page);
@@ -34,13 +35,48 @@ const settled = async (page: Page) => {
   return panel;
 };
 
+const observeDrawerTransitions = (page: Page) => page.evaluate(() => {
+  document.addEventListener('transitionrun', (event) => {
+    const panel = event.target;
+    if (!(panel instanceof HTMLElement) || !panel.matches('.existing-rules-drawer') || event.propertyName !== 'transform') return;
+    const direction = panel.parentElement?.dataset.open === 'true' ? 'enter' : 'exit';
+    document.body.setAttribute(`data-drawer-${direction}`, 'true');
+  });
+});
+
+test('keeps the comparison button above the first collapsed rule and only shows the expanded rule’s trash button', { tag: '@ui' }, async ({ page }) => {
+  const open = await openRecordPage(page);
+  await expect(page.locator('.list-heading')).toHaveText('這次玩錯的規則對照既有規則 3');
+  const field = page.getByLabel('正確規則 *');
+  await field.tap();
+  await page.keyboard.insertText('第一條草稿');
+  await page.getByRole('button', { name: '＋新增一條規則' }).tap();
+  await expect(field).toBeFocused();
+  const first = page.getByRole('button', { name: '第一條草稿' });
+  const remove = page.getByRole('button', { name: '移除第 2 條' });
+  const number = page.locator('.rule-input.active .rule-number');
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('button', { name: '移除第 1 條' })).toHaveCount(0);
+  const [openerBox, firstBox, removeBox, numberBox] = await Promise.all([open.boundingBox(), first.boundingBox(), remove.boundingBox(), number.boundingBox()]);
+  expect(openerBox!.y + openerBox!.height).toBeLessThanOrEqual(firstBox!.y + 0.5);
+  expect(removeBox!.y).toBeGreaterThanOrEqual(numberBox!.y + numberBox!.height - 0.5);
+  expect(Math.abs(removeBox!.x + removeBox!.width / 2 - numberBox!.x - numberBox!.width / 2)).toBeLessThan(1);
+  await open.tap({ position: { x: openerBox!.width / 2, y: openerBox!.height - 3 } });
+  const panel = await settled(page);
+  await panel.getByRole('button', { name: '關閉' }).tap();
+  await expect(drawerLayer(page)).toHaveCount(0);
+  await remove.tap();
+  await expect(field).toHaveValue('第一條草稿');
+  await expect(page.locator('.rule-input')).toHaveCount(1);
+});
+
 test('opens beside the draft at 85% width, ranks the resembling rule first and expands a rule in place', { tag: '@ui' }, async ({ page }) => {
   const open = await openRecordPage(page);
-  const headingHeight = await page.locator('.list-heading').evaluate((element) => element.getBoundingClientRect().height);
-  expect(headingHeight).toBeLessThan(44);
+  await observeDrawerTransitions(page);
   await page.getByLabel('正確規則 *').fill('起始那片 Town Hall 不算城市');
   await open.tap();
   const panel = await settled(page);
+  await expect(page.locator('body')).toHaveAttribute('data-drawer-enter', 'true');
   expect(await panel.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(Math.round(373 * 0.85));
   const items = panel.locator('.existing-rule');
   await expect(items.first()).toContainText('可能與第 1 條相似');
@@ -55,6 +91,7 @@ test('opens beside the draft at 85% width, ranks the resembling rule first and e
 for (const way of ['swipe', 'backdrop', 'back'] as const) {
   test(`closes with a ${way} and takes the first tap on the form right after`, { tag: '@ui' }, async ({ page }) => {
     const open = await openRecordPage(page);
+    await observeDrawerTransitions(page);
     await open.tap();
     const panel = await settled(page);
     if (way === 'swipe') {
@@ -66,13 +103,18 @@ for (const way of ['swipe', 'backdrop', 'back'] as const) {
       await touch('touchStart', box.x + 40);
       await touch('touchMove', box.x + 90);
       await touch('touchMove', box.x + 160);
+      await expect.poll(async () => (await panel.boundingBox())!.x - box.x).toBeCloseTo(120, -1);
+      const opacity = await drawerLayer(page).locator('.existing-rules-backdrop').evaluate((node) => Number(getComputedStyle(node).opacity));
+      expect(opacity).toBeLessThan(1);
+      expect(opacity).toBeGreaterThan(0);
       await touch('touchEnd');
     } else if (way === 'backdrop') {
       await page.touchscreen.tap(20, 300);
     } else {
       await page.goBack();
     }
-    await expect(panel).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-drawer-exit', 'true');
+    await expect(drawerLayer(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/add\?game=drawer-game$/);
     const field = page.getByLabel('正確規則 *');
     await field.tap();
@@ -80,18 +122,61 @@ for (const way of ['swipe', 'backdrop', 'back'] as const) {
   });
 }
 
-test('keeps a vertical scroll of the list from closing the drawer', { tag: '@ui' }, async ({ page }) => {
+test('slides back into place after a short drag without expanding the touched rule', { tag: '@ui' }, async ({ page }) => {
   const open = await openRecordPage(page);
   await open.tap();
   const panel = await settled(page);
   const box = (await panel.boundingBox())!;
+  const item = panel.locator('.existing-rule').first();
+  const itemBox = (await item.boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  const firstPoint = { x: itemBox.x + 40, y: itemBox.y + 24, id: 1 };
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [firstPoint] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...firstPoint, x: firstPoint.x + 42 }] });
+  await expect.poll(async () => (await panel.boundingBox())!.x - box.x).toBeCloseTo(42, -1);
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(async () => (await panel.boundingBox())!.x).toBeCloseTo(box.x, 0);
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  await item.tap();
+  await expect(item).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('keeps a vertical scroll of the list from closing the drawer', { tag: '@ui' }, async ({ page }) => {
+  await page.setViewportSize({ width: 373, height: 270 });
+  const open = await openRecordPage(page);
+  await open.tap();
+  const panel = await settled(page);
+  const list = panel.locator('.existing-rules-list');
+  const box = (await list.boundingBox())!;
+  const startY = box.y + box.height - 15;
   const client = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) => client.send('Input.dispatchTouchEvent', {
     type, touchPoints: x === undefined ? [] : [{ x, y: y!, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
   });
-  await touch('touchStart', box.x + 60, box.y + 400);
-  await touch('touchMove', box.x + 100, box.y + 300);
-  await touch('touchMove', box.x + 120, box.y + 150);
+  await touch('touchStart', box.x + 60, startY);
+  await touch('touchMove', box.x + 70, startY - 45);
+  await touch('touchMove', box.x + 80, startY - 100);
   await touch('touchEnd');
   await expect(panel).toBeVisible();
+  await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+});
+
+test.describe('desktop with reduced motion', () => {
+  test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  test('opens on click and restores focus on close without animating', { tag: '@ui' }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const open = await openRecordPage(page);
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+    await observeDrawerTransitions(page);
+    await open.click();
+    const panel = drawer(page);
+    await expect(panel.getByRole('heading')).toBeFocused();
+    await expect(panel).toHaveCSS('transition-duration', '0s');
+    await panel.getByRole('button', { name: '關閉' }).click();
+    await expect(drawerLayer(page)).toHaveCount(0);
+    await expect(open).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-drawer-enter', 'true');
+    await expect(page.locator('body')).not.toHaveAttribute('data-drawer-exit', 'true');
+  });
 });

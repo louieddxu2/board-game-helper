@@ -1,15 +1,24 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useLocalRuleFilters } from '../hooks/useRuleFilters';
 import { closestDraft, type DraftRule } from '../lib/ruleSimilarity';
 import type { RuleCard } from '../shared/types';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
 import { TagFilterRow } from './FilterRows';
+import { useDialogScrollLock } from './useDialogScrollLock';
 
 const NO_CLASSIFICATION_TAGS: never[] = [];
 /** A rightward swipe this far, and more sideways than up or down, closes the drawer. */
 const SWIPE_CLOSE_DISTANCE = 60;
+const SWIPE_SLOP = 8;
 /** Below this many rules the tag row is enough; a search box would only take room. */
 const SEARCH_FROM = 9;
+
+const clearDrag = (layer: HTMLElement, closing = false) => {
+  delete layer.dataset.dragging;
+  if (closing) return;
+  layer.style.removeProperty('--existing-rules-offset');
+  layer.style.removeProperty('--existing-rules-progress');
+};
 
 /**
  * Lets a contributor look over the selected game's published rules without leaving the record page,
@@ -24,19 +33,56 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, onClose }: 
 }) => {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const swipeStart = useRef<{ x: number; y: number } | undefined>(undefined);
+  const swipe = useRef<{ pointerId: number; x: number; y: number; width: number; offset: number | null } | undefined>(undefined);
+  const suppressSwipeClick = useRef(false);
+  const [present, setPresent] = useState(open);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const filters = useLocalRuleFilters(rules, NO_CLASSIFICATION_TAGS);
-  useWorkspaceBrowserBack({ active: open, onBack: onClose });
+  useWorkspaceBrowserBack({ active: open, onBack: onClose, lockScroll: false });
+  useDialogScrollLock(open || present);
+
+  useLayoutEffect(() => {
+    swipe.current = undefined;
+    if (open) {
+      if (layerRef.current) clearDrag(layerRef.current);
+      suppressSwipeClick.current = false;
+      setPresent(true);
+      return;
+    }
+    if (layerRef.current) clearDrag(layerRef.current, true);
+    const animations = drawerRef.current?.getAnimations?.() ?? [];
+    if (!animations.length) {
+      setPresent(false);
+      return;
+    }
+    let closing = true;
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (closing) setPresent(false);
+    });
+    return () => { closing = false; };
+  }, [open]);
 
   // Focus the drawer within the opening tap, and hand focus back to the opener when it closes.
   useLayoutEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
-    titleRef.current?.focus();
-    return () => previousFocus?.focus();
+    titleRef.current?.focus({ preventScroll: true });
+    return () => previousFocus?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => {
+    const panel = drawerRef.current;
+    if (!open || !panel) return;
+    // Cancel the native touch gesture once the pointer has committed to a horizontal drag.
+    const preventDragDefault = (event: TouchEvent) => {
+      const gesture = swipe.current;
+      if (gesture && gesture.offset !== null && event.touches.length === 1 && event.cancelable) event.preventDefault();
+    };
+    panel.addEventListener('touchmove', preventDragDefault, { passive: false });
+    return () => panel.removeEventListener('touchmove', preventDragDefault);
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -59,29 +105,64 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, onClose }: 
     return scored.sort((left, right) => (right.match?.score ?? -1) - (left.match?.score ?? -1) || left.order - right.order);
   }, [filters.visibleRules, drafts]);
 
-  if (!open) return null;
+  if (!open && !present) return null;
+
+  const beginSwipe = (event: PointerEvent<HTMLElement>) => {
+    if (!open || event.pointerType !== 'touch') return;
+    if (!event.isPrimary) {
+      swipe.current = undefined;
+      if (layerRef.current) clearDrag(layerRef.current);
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest('input, [data-drag-scroll]')) return;
+    swipe.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width: event.currentTarget.offsetWidth, offset: null };
+  };
+  const moveSwipe = (event: PointerEvent<HTMLElement>) => {
+    const gesture = swipe.current;
+    const layer = layerRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId || !layer) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (gesture.offset === null) {
+      if (Math.hypot(dx, dy) <= SWIPE_SLOP) return;
+      if (dx <= SWIPE_SLOP || Math.abs(dy) >= dx) {
+        swipe.current = undefined;
+        return;
+      }
+      suppressSwipeClick.current = true;
+      layer.dataset.dragging = '';
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    gesture.offset = Math.max(0, Math.min(gesture.width, dx));
+    layer.style.setProperty('--existing-rules-offset', `${gesture.offset}px`);
+    layer.style.setProperty('--existing-rules-progress', `${gesture.offset / gesture.width}`);
+  };
+  const endSwipe = (event: PointerEvent<HTMLElement>) => {
+    const gesture = swipe.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    swipe.current = undefined;
+    if (gesture.offset === null || !layerRef.current) return;
+    const closing = event.type === 'pointerup' && gesture.offset >= SWIPE_CLOSE_DISTANCE;
+    clearDrag(layerRef.current, closing);
+    if (closing) onClose();
+  };
   const toggle = (id: string) => setExpanded((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  return <div className="existing-rules-layer">
+  return <div ref={layerRef} className="existing-rules-layer" data-open={open}
+    onPointerDownCapture={(event) => { if (event.isPrimary) suppressSwipeClick.current = false; }}
+    onClickCapture={(event) => {
+      if (!suppressSwipeClick.current || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }}>
     {/* Closing on click, not on press, keeps the tap from also landing on the form underneath. */}
-    <div className="existing-rules-backdrop" role="presentation" onClick={onClose} />
-    <aside className="existing-rules-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}
-      onTouchStart={(event) => {
-        const point = event.touches[0];
-        swipeStart.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : undefined;
-      }}
-      onTouchEnd={(event) => {
-        const start = swipeStart.current;
-        swipeStart.current = undefined;
-        const point = event.changedTouches[0];
-        if (!start || !point) return;
-        const dx = point.clientX - start.x;
-        if (dx > SWIPE_CLOSE_DISTANCE && dx > Math.abs(point.clientY - start.y)) onClose();
-      }}
-      onTouchCancel={() => { swipeStart.current = undefined; }}>
+    <div className="existing-rules-backdrop" role="presentation" onClick={open ? onClose : undefined} />
+    <aside ref={drawerRef} className="existing-rules-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} inert={!open}
+      onPointerDown={beginSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe} onPointerCancel={endSwipe}
+      onLostPointerCapture={(event) => { if (event.target === event.currentTarget) endSwipe(event); }}>
       <header className="existing-rules-header">
         <div className="existing-rules-title">
           <h2 id={titleId} ref={titleRef} tabIndex={-1}>{gameName}・既有 {rules.length} 條規則</h2>

@@ -420,14 +420,21 @@ export const AddPage = () => {
       {(game || englishName) && <label>英文名稱<input value={englishName} readOnly={Boolean(game)} onChange={(event) => setEnglishName(event.target.value)} /></label>}
     </div>
     <div className="rule-input-list">
-      <div className="list-heading"><h2>這次玩錯的規則</h2>{shownExistingRules.length > 0 && <button type="button" className="existing-rules-open" onClick={() => setExistingRulesOpen(true)}>對照既有規則 <b>{shownExistingRules.length}</b></button>}<span>{validRules.length} 條</span></div>
+      <div className="list-heading"><h2>這次玩錯的規則</h2>{shownExistingRules.length > 0 && <button type="button" className="existing-rules-open" onClick={() => setExistingRulesOpen(true)}>對照既有規則 <b>{shownExistingRules.length}</b></button>}</div>
       {ruleEntryLocked ? <button type="button" className="rule-entry-gate" onClick={() => showToast(ruleEntryMessage, 'info')}>
         {remainingRules === 0 ? '目前沒有可投稿的規則額度' : '請先選擇一款既有遊戲'}
         <small>{remainingRules === 0 ? '請查看右上方的投稿說明。' : '目前無法建立新遊戲，詳見右上方的投稿說明。'}</small>
       </button> : rules.map((rule, index) => {
         const active = activeRuleId === rule.id;
         return <div className={`rule-input ${active ? 'active' : 'collapsed'}`} key={rule.id}>
-          <span className="rule-number">{index + 1}</span>
+          <div className="rule-input-rail">
+            <span className="rule-number">{index + 1}</span>
+            {active && <button type="button" className="rule-remove-button" onClick={() => removeRule(rule.id)} aria-label={`移除第 ${index + 1} 條`}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6" />
+              </svg>
+            </button>}
+          </div>
           {active ? <div className="rule-input-fields">
             <label htmlFor={`rule-${rule.id}`}>{zhTWCopy.terms.correctRule} *</label>
             <textarea id={`rule-${rule.id}`} ref={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement} onChange={(event) => setRule(rule.id, { statement: event.target.value })} />
@@ -441,7 +448,6 @@ export const AddPage = () => {
               onChange={(editionNotes) => setRule(rule.id, { editionNotes })} />
             <div className="two-columns"><label>來源名稱<input value={rule.sourceLabel ?? ''} onChange={(event) => setRule(rule.id, { sourceLabel: event.target.value })} /></label><label>資料網址<input type="url" value={rule.sourceUrl ?? ''} onChange={(event) => setRule(rule.id, { sourceUrl: event.target.value })} /></label></div>
           </div> : <button type="button" className="rule-input-summary" onClick={() => { setActiveRuleId(rule.id); focusRuleAfterRender.current = rule.id; }}>{rule.statement.trim() || `新增${zhTWCopy.terms.correctRule}`}</button>}
-          <button type="button" className="remove-button" onClick={() => removeRule(rule.id)} aria-label={`移除第 ${index + 1} 條`}>×</button>
         </div>;
       })}
       <button type="button" className="add-row-button" onClick={() => addRuleAfter()}>＋新增一條規則</button>
