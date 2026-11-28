@@ -23,6 +23,7 @@ import { hasRuleDraftContent, ruleDraftSummary } from '../lib/ruleDraftSummary';
 import { includeEstablishedRuleLinks, suggestRuleLinks } from '../lib/ruleLinkSuggestions';
 import { locateRuleLinks, MAX_RULE_LINKS, rebaseRuleLinks, type RuleLink } from '../shared/ruleLinks';
 import { useRuleDraftAutosave } from './useRuleDraftAutosave';
+import { revealReopenedRecordField, useRecordFieldScroll } from './useRecordFieldScroll';
 import zhTWCopy from '../content/zh-TW.json';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
 import { uiHistory } from '../workspace/uiHistory';
@@ -82,6 +83,7 @@ export const AddPage = () => {
     setError('');
   };
   useWorkspaceBrowserBack({ active: pasteImportOpen, onBack: closePasteImport });
+  const keepRecordFieldVisible = useRecordFieldScroll();
   const inputRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   // A new or reopened rule field only exists after the next render; focus it in that commit, still inside the tap.
   const focusRuleAfterRender = useRef<string | null>(null);
@@ -92,21 +94,7 @@ export const AddPage = () => {
     const input = inputRefs.current[id];
     if (!input) return;
     input.focus({ preventScroll: true });
-    const field = input.closest('.rule-input-statement');
-    if (!field) return;
-    const bounds = field.getBoundingClientRect();
-    if (!bounds.height) return;
-    const viewport = window.visualViewport;
-    const top = viewport?.offsetTop ?? 0;
-    const bottom = top + (viewport?.height ?? window.innerHeight);
-    const submit = input.closest('.add-page')?.querySelector('.sticky-submit');
-    const submitPosition = submit && getComputedStyle(submit).position;
-    const visibleBottom = submit && (submitPosition === 'fixed' || submitPosition === 'sticky')
-      ? Math.min(bottom, submit.getBoundingClientRect().top) : bottom;
-    // Focus alone can leave the label or the field behind the sticky submit bar.
-    if (bounds.top < top + 10 || bounds.bottom > visibleBottom - 10) {
-      window.scrollBy({ top: bounds.top - top - 12, behavior: 'instant' });
-    }
+    revealReopenedRecordField(input);
   });
   const draftSnapshot = useMemo<Omit<DraftRecord, 'id'>>(() => ({
     game: game ? { id: game.id, slug: game.slug, displayName: game.displayName, englishName: game.englishName } : undefined,
@@ -462,7 +450,7 @@ export const AddPage = () => {
     {draftReadError ? <div role="alert"><p>無法讀取這台裝置的草稿，尚未寫入任何新內容。</p><button type="button" className="button secondary" onClick={() => setDraftReadAttempt(value => value + 1)}>重新讀取草稿</button></div> : <p>正在讀取草稿…</p>}
   </section>;
 
-  return <section className="add-page narrow-page">
+  return <section className="add-page narrow-page" onFocus={keepRecordFieldVisible} onClick={keepRecordFieldVisible}>
     <header className="add-page-heading"><h1>記錄玩錯的規則</h1><div className="add-page-actions">
       {isGeneralContributor && <Link className="text-action add-page-help-link" to="/contributions">投稿說明</Link>}
       {isAdmin && <button type="button" className="button secondary rule-draft-import" onClick={() => { setError(''); setPasteImportOpen(true); }}>匯入 JSON</button>}

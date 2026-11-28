@@ -13,6 +13,18 @@ const createGame = async (page: Page, statements = [target]) => {
   return await response.json() as { gameId: string; gameSlug: string; ruleIds: string[] };
 };
 
+const expectFieldInUpperHalf = async (field: Locator) => {
+  await expect.poll(() => field.evaluate(input => {
+    const bounds = input.getBoundingClientRect();
+    const header = document.querySelector('.site-header')!.getBoundingClientRect();
+    const submit = document.querySelector('.sticky-submit')!.getBoundingClientRect();
+    const viewport = window.visualViewport!;
+    const top = Math.max(header.bottom, viewport.offsetTop);
+    const bottom = Math.min(submit.top, viewport.offsetTop + viewport.height);
+    return bounds.top >= top && bounds.bottom <= bottom && (bounds.top + bounds.bottom) / 2 <= (top + bottom) / 2;
+  })).toBe(true);
+};
+
 for (const mobile of [true, false]) {
   test.describe(mobile ? 'mobile rule links' : 'desktop rule links', () => {
     test.use({ serviceWorkers: 'block', viewport: { width: mobile ? 373 : 1280, height: 844 }, isMobile: mobile, hasTouch: mobile });
@@ -40,6 +52,7 @@ for (const mobile of [true, false]) {
       expect(actionBox.x).toBeGreaterThanOrEqual(box.x + box.width);
       expect(actionBox.width).toBeLessThanOrEqual(26);
       expect(indicator.y).toBeGreaterThanOrEqual(label.y + label.height);
+      await expect(action.locator('span')).toHaveCSS('font-size', '13px');
       expect(actionBox.x + actionBox.width / 2 - (box.x + box.width)).toBeCloseTo(box.x - (numberRail.x + numberRail.width / 2));
       expect((await field.boundingBox())!.width).toBe(box.width);
       expect((await details.boundingBox())!.width).toBe(box.width);
@@ -155,7 +168,7 @@ test.describe('mobile record editor', () => {
     await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 2 條');
   });
 
-  test('brings the second expanded rule field into view above the fixed submit bar', { tag: '@ui' }, async ({ page }) => {
+  test('brings the second expanded rule field below the mobile header and into the upper half', { tag: '@ui' }, async ({ page }) => {
     expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
     const game = await createGame(page);
     await page.goto(`/add?game=${encodeURIComponent(game.gameSlug)}`);
@@ -176,11 +189,61 @@ test.describe('mobile record editor', () => {
     await second.tap();
     await expect(field).toHaveValue('第二條測試規則。');
     await expect(field).toBeFocused();
-    expect(await field.evaluate(input => {
-      const bounds = input.closest('.rule-input-statement')!.getBoundingClientRect();
-      const footer = document.querySelector('.sticky-submit')!.getBoundingClientRect();
-      const viewport = window.visualViewport!;
-      return bounds.top >= viewport.offsetTop && bounds.bottom <= Math.min(footer.top, viewport.offsetTop + viewport.height);
+    await expectFieldInUpperHalf(field);
+    await expect.poll(() => field.evaluate(input => {
+      const caption = input.closest('.rule-input-statement')!.getBoundingClientRect();
+      return caption.top >= document.querySelector('.site-header')!.getBoundingClientRect().bottom;
     })).toBe(true);
+  });
+
+  test('realigns focused text fields after the browser shrinks and pans the visual viewport', { tag: '@ui' }, async ({ page }) => {
+    await page.setViewportSize({ width: 373, height: 844 });
+    expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+    const game = await createGame(page);
+    await page.goto(`/add?game=${encodeURIComponent(game.gameSlug)}`);
+    await expect(page.getByRole('button', { name: '對照既有規則 1' })).toBeVisible();
+    const details = page.getByRole('textbox', { name: '補充說明' });
+    await details.tap();
+    await expect(details).toBeFocused();
+    await details.evaluate(field => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        offsetTop: { configurable: true, value: 40 },
+        height: { configurable: true, value: 286 },
+      });
+      window.scrollBy({ top: field.getBoundingClientRect().top - 244, behavior: 'instant' });
+      viewport.dispatchEvent(new Event('resize'));
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    await expectFieldInUpperHalf(details);
+    await page.keyboard.insertText('保留原本的輸入與焦點');
+    await expect(details).toHaveValue('保留原本的輸入與焦點');
+
+    await page.evaluate(() => {
+      Reflect.deleteProperty(window.visualViewport!, 'height');
+      Reflect.deleteProperty(window.visualViewport!, 'offsetTop');
+    });
+    const sourceUrl = page.getByRole('textbox', { name: '資料網址' });
+    for (const field of [page.getByRole('combobox', { name: /標籤/ }), sourceUrl]) {
+      await field.evaluate(input => {
+        const footerTop = document.querySelector('.sticky-submit')!.getBoundingClientRect().top;
+        window.scrollBy({ top: input.getBoundingClientRect().bottom - footerTop + 12, behavior: 'instant' });
+      });
+      await field.tap();
+      await expect(field).toBeFocused();
+      await expectFieldInUpperHalf(field);
+    }
+
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 365, y: 195 }] });
+    for (const y of [245, 295, 345]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 365, y }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scrollBefore - 70);
+    await expect(sourceUrl).toBeFocused();
+    await sourceUrl.tap();
+    await expectFieldInUpperHalf(sourceUrl);
   });
 });

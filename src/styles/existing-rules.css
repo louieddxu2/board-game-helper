@@ -6,7 +6,8 @@
 
 .rule-input-statement { display: grid; gap: 8px; min-width: 0; }
 .rule-input-statement > label { font-size: 13px; font-weight: 700; }
-.rule-links-action { position: relative; grid-column: 3; place-self: center; display: grid; justify-items: center; align-content: center; gap: 2px; width: 26px; min-height: 44px; padding: 2px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--green); font-size: 11px; font-weight: 700; line-height: 1.1; cursor: pointer; }
+.rule-links-action { position: relative; grid-column: 3; place-self: center; display: grid; justify-items: center; align-content: center; gap: 2px; width: 26px; min-height: 44px; padding: 2px 0; border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); background: var(--white); color: var(--green); font-size: 13px; font-weight: 700; line-height: 1.1; cursor: pointer; }
+.rule-links-action > span { white-space: nowrap; }
 .rule-input.active > .rule-links-action { align-self: start; margin-top: 28px; }
 .rule-links-action::before { content: ''; position: absolute; inset: 0 -10px; }
 .rule-links-action b { display: grid; place-items: center; min-width: 12px; height: 12px; padding: 0 2px; border-radius: 8px; background: var(--green); color: var(--white); font-size: 9px; }
