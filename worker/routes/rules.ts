@@ -12,6 +12,8 @@ import { canEditContributionRule, canRestoreHiddenContributionRule, contribution
 import { isSafeExternalUrl } from '../../src/shared/externalUrl';
 import { ensureRuleGameVariantStatements } from '../data/gameEntities';
 import { DELETED_ACCOUNT_ID } from '../data/accountDeletion';
+import { rebaseRuleLinks } from '../../src/shared/ruleLinks';
+import { parseStoredRuleLinks, publishedRuleLinkTargets, serializeRuleLinks } from '../data/ruleLinks';
 
 const rulesRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
@@ -19,7 +21,7 @@ rulesRoutes.get('/api/rules/:id', async (c) => {
   const id = c.req.param('id');
   const row = await getDatabase(c).statement(`
     SELECT r.id, r.game_id, g.display_name game_name, g.slug game_slug,
-      r.statement, r.common_mistake, r.details, r.flow_stage, r.categories_json,
+      r.statement, r.common_mistake, r.details, r.rule_links_json, r.flow_stage, r.categories_json,
       r.player_counts_json, r.edition_notes_json, r.edition_note, r.status, r.created_by, r.created_at, r.updated_at, r.editor_ids_json, r.importance_count,
       r.tag_ids_json, r.source_label, r.source_url, r.review_status, r.reviewed_by, r.reviewed_by_nickname, r.reviewed_at
     FROM rules r
@@ -29,9 +31,12 @@ rulesRoutes.get('/api/rules/:id', async (c) => {
   `).bind(id).first<RuleRow & { game_name: string; game_slug: string }>();
 
   if (!row) return c.json({ error: 'rule_not_found' }, 404);
-  const nicknameMap = await resolvePublicNicknames(getDatabase(c), [row]);
+  const [nicknameMap, publishedTargets] = await Promise.all([
+    resolvePublicNicknames(getDatabase(c), [row]),
+    publishedRuleLinkTargets(getDatabase(c), row.game_id, parseStoredRuleLinks(row.rule_links_json, row.statement)),
+  ]);
   setNoCache(c);
-  return c.json({ rule: { ...toRule(row, undefined, nicknameMap), gameName: row.game_name, gameSlug: row.game_slug } });
+  return c.json({ rule: { ...toRule(row, undefined, nicknameMap, publishedTargets), gameName: row.game_name, gameSlug: row.game_slug } });
 });
 
 export const rulePatchSchema = z.object({
@@ -141,30 +146,32 @@ rulesRoutes.patch('/api/rules/:id', requireUser, async (c) => {
     sourceLabel: parsed.data.sourceLabel === undefined ? row.source_label : parsed.data.sourceLabel,
     sourceUrl: parsed.data.sourceUrl === undefined ? row.source_url : (parsed.data.sourceUrl || null),
   };
+  const previousStatement = String(row.statement);
+  const ruleLinks = serializeRuleLinks(rebaseRuleLinks(previousStatement, String(updated.statement), parseStoredRuleLinks(row.rule_links_json, previousStatement)));
 
   const updateRuleStatement = needsReviewAfterEdit
     ? getDatabase(c).statement(`
       UPDATE rules SET statement = ?, common_mistake = ?, details = ?, flow_stage = ?, categories_json = ?,
         player_counts_json = ?, edition_notes_json = ?, edition_note = ?, source_label = ?, source_url = ?,
         review_status = 'pending', pending_review_by = ?, reviewed_by = NULL, reviewed_by_nickname = NULL,
-        reviewed_at = NULL, updated_at = ? WHERE id = ?${parsed.data.baseUpdatedAt === undefined ? '' : ' AND updated_at = ?'}
+        reviewed_at = NULL, rule_links_json = ?, updated_at = ? WHERE id = ?${parsed.data.baseUpdatedAt === undefined ? '' : ' AND updated_at = ?'}
     `).bind(
       updated.statement, updated.commonMistake, updated.details, updated.flowStage,
       JSON.stringify(updated.categories),
       JSON.stringify(Array.from(new Set(updated.playerCounts)).sort((a, b) => a - b)),
       JSON.stringify(updated.editionNotes), updated.editionNotes[0] ?? null, updated.sourceLabel, updated.sourceUrl,
-      user.id, timestamp, c.req.param('id'), ...(parsed.data.baseUpdatedAt === undefined ? [] : [parsed.data.baseUpdatedAt]),
+      user.id, ruleLinks, timestamp, c.req.param('id'), ...(parsed.data.baseUpdatedAt === undefined ? [] : [parsed.data.baseUpdatedAt]),
     )
     : getDatabase(c).statement(`
       UPDATE rules SET statement = ?, common_mistake = ?, details = ?, flow_stage = ?, categories_json = ?,
         player_counts_json = ?, edition_notes_json = ?, edition_note = ?, source_label = ?, source_url = ?,
-        updated_at = ? WHERE id = ?${parsed.data.baseUpdatedAt === undefined ? '' : ' AND updated_at = ?'}
+        rule_links_json = ?, updated_at = ? WHERE id = ?${parsed.data.baseUpdatedAt === undefined ? '' : ' AND updated_at = ?'}
     `).bind(
       updated.statement, updated.commonMistake, updated.details, updated.flowStage,
       JSON.stringify(updated.categories),
       JSON.stringify(Array.from(new Set(updated.playerCounts)).sort((a, b) => a - b)),
       JSON.stringify(updated.editionNotes), updated.editionNotes[0] ?? null, updated.sourceLabel, updated.sourceUrl,
-      timestamp, c.req.param('id'), ...(parsed.data.baseUpdatedAt === undefined ? [] : [parsed.data.baseUpdatedAt]),
+      ruleLinks, timestamp, c.req.param('id'), ...(parsed.data.baseUpdatedAt === undefined ? [] : [parsed.data.baseUpdatedAt]),
     );
 
   const followUpStatements = [
@@ -375,14 +382,14 @@ rulesRoutes.post('/api/rules/:id/revisions/:revisionId/restore', requireRole('ed
       .bind(createId('rev'), c.req.param('id'), JSON.stringify(current), user.id, timestamp),
     getDatabase(c).statement(`
       UPDATE rules SET statement = ?, common_mistake = ?, details = ?, flow_stage = ?, categories_json = ?, player_counts_json = ?,
-        edition_notes_json = ?, edition_note = ?, status = ?, hidden_at = ?, hidden_by = ?, updated_at = ? WHERE id = ?
+        edition_notes_json = ?, edition_note = ?, status = ?, hidden_at = ?, hidden_by = ?, rule_links_json = ?, updated_at = ? WHERE id = ?
     `).bind(
       previous.statement, previous.common_mistake ?? null, previous.details ?? null, previous.flow_stage,
       previous.categories_json ?? JSON.stringify(cleanRuleCategories(previous.categories)),
       previous.player_counts_json ?? '[]',
       JSON.stringify(restoredEditionNotes), restoredEditionNotes[0] ?? null, previous.status ?? 'published',
       previous.hidden_at ?? null,
-      previous.hidden_by ?? null, timestamp, c.req.param('id'),
+      previous.hidden_by ?? null, serializeRuleLinks(parseStoredRuleLinks(previous.rule_links_json, String(previous.statement))), timestamp, c.req.param('id'),
     ),
     getDatabase(c).statement('DELETE FROM rule_game_variants WHERE rule_id = ?').bind(c.req.param('id')),
     ...(await ensureRuleGameVariantStatements(

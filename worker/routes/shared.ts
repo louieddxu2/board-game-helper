@@ -8,6 +8,7 @@ import { assertMutationOrigin, cleanOptional, createId, normalizeEmail, normaliz
 import { normalizedReviewContent, REVIEW_FORMAT, REVIEW_SCHEMA_VERSION, reviewContentHash, reviewContentSchema, reviewFileSchema, sameReviewContent, type ReviewContent, type ReviewFile } from '../review';
 import { parseReviewCsv, serializeReviewCsv } from '../review-csv';
 import type { GameEntityKind } from '../../src/shared/gameEntity';
+import { parseStoredRuleLinks } from '../data/ruleLinks';
 
 export const setNoCache = (c: AppContext) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -25,7 +26,7 @@ export const ruleSelect = `
 `;
 
 export const gameRuleSelect = `
-  SELECT r.id, r.game_id, r.statement, r.common_mistake, r.details,
+  SELECT r.id, r.game_id, r.statement, r.common_mistake, r.details, r.rule_links_json,
     r.flow_stage, r.categories_json, r.player_counts_json, r.edition_notes_json, r.edition_note, r.status,
     r.created_by, r.created_at, r.updated_at, r.editor_ids_json, r.importance_count, r.tag_ids_json,
     r.review_status, r.reviewed_by, r.reviewed_by_nickname, r.reviewed_at,
@@ -42,6 +43,7 @@ export interface RuleRow {
   id: string;
   game_id: string;
   statement: string;
+  rule_links_json?: string | null;
   common_mistake: string | null;
   details: string | null;
   flow_stage: FlowStage;
@@ -167,9 +169,11 @@ export const resolvePublicNicknames = async (db: Database, rows: RuleRow[]): Pro
   return new Map(results.flatMap((result) => result.results ?? []).map((user) => [user.id, user.nickname]));
 };
 
-export const toRule = (row: RuleRow, tagMap = new Map<string, TagSummary>(), nicknameMap = new Map<string, string>()): RuleCard => {
+export const toRule = (row: RuleRow, tagMap = new Map<string, TagSummary>(), nicknameMap = new Map<string, string>(), publishedRuleIds?: ReadonlySet<string>): RuleCard => {
   const tagIds = parseRuleTagIds(row);
   const editionNotes = parseEditionNotes(row);
+  const ruleLinks = publishedRuleIds && parseStoredRuleLinks(row.rule_links_json, row.statement)
+    .filter(link => link.targetRuleId !== row.id && publishedRuleIds.has(link.targetRuleId));
   let editorIds: string[] = [];
   try {
     const parsed = JSON.parse(row.editor_ids_json ?? '[]');
@@ -179,6 +183,7 @@ export const toRule = (row: RuleRow, tagMap = new Map<string, TagSummary>(), nic
     id: row.id,
     gameId: row.game_id,
     statement: row.statement,
+    ...(ruleLinks?.length ? { ruleLinks } : {}),
     commonMistake: row.common_mistake ?? undefined,
     details: row.details ?? undefined,
     flowStage: row.flow_stage && row.flow_stage !== 'uncategorized' ? row.flow_stage : undefined,
@@ -322,6 +327,7 @@ export interface ReviewRuleRow {
   game_name: string;
   game_slug: string;
   statement: string;
+  rule_links_json?: string | null;
   common_mistake: string | null;
   details: string | null;
   flow_stage: FlowStage;
@@ -358,7 +364,7 @@ export const reviewContentFromRow = (row: ReviewRuleRow): ReviewContent => norma
 
 export const reviewRuleSelect = `
   SELECT r.id, r.submission_id, r.game_id, g.display_name game_name, g.slug game_slug,
-    r.statement, r.common_mistake, r.details, r.flow_stage, r.categories_json, r.player_counts_json,
+    r.statement, r.common_mistake, r.details, r.rule_links_json, r.flow_stage, r.categories_json, r.player_counts_json,
     r.edition_notes_json, r.edition_note, r.updated_at, r.source_label, r.source_url,
     (SELECT COALESCE(json_group_array(json_object('name', t.name)), '[]')
       FROM rule_tags rt JOIN tags t ON t.id = rt.tag_id

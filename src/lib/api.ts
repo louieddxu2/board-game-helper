@@ -231,7 +231,7 @@ const gameContentKey = (game: GameDetail): string => JSON.stringify({
   externalResources: (game.externalResources ?? []).map((resource) => [resource.id, resource.name, resource.category, resource.url, resource.updatedAt]),
   rules: game.rules.map((rule) => [
     rule.id, rule.gameId, rule.createdAt, rule.updatedAt, rule.status, rule.statement,
-    rule.commonMistake, rule.details, rule.categories, rule.playerCounts, rule.editionNotes,
+    rule.commonMistake, rule.details, rule.categories, rule.playerCounts, rule.editionNotes, rule.ruleLinks,
     rule.tagIds, rule.createdBy, rule.createdByNickname, rule.editedByNicknames,
     rule.reviewStatus, rule.reviewedByNickname, rule.reviewedAt,
   ]),

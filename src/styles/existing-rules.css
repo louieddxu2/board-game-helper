@@ -4,6 +4,35 @@
 .existing-rules-open { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 0 11px; border: 1.5px solid var(--green); border-radius: 99px; background: var(--white); color: var(--green); font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .existing-rules-open b { min-width: 18px; padding: 0 6px; border-radius: 99px; background: var(--green); color: var(--white); font-size: 11px; line-height: 18px; text-align: center; }
 
+.rule-input-statement { display: grid; gap: 8px; min-width: 0; }
+.rule-input-statement > label { font-size: 13px; font-weight: 700; }
+.rule-input-statement-row { display: grid; min-width: 0; }
+.has-link-space .rule-input-statement-row { grid-template-columns: minmax(0, 1fr) 64px; column-gap: 8px; }
+.rule-links-action { align-self: center; display: flex; justify-content: center; align-items: center; gap: 4px; padding: 2px; border: 1px solid var(--green); border-radius: 8px; background: var(--white); color: var(--green); font-size: 12px; font-weight: 700; line-height: 1.16; cursor: pointer; }
+.rule-links-action b { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 9px; background: var(--green); color: var(--white); font-size: 11px; }
+.rule-link-picker { gap: 14px; }
+.rule-link-draft-preview, .rule-link-candidate { padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); min-width: 0; }
+.rule-link-draft-preview h3 { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.rule-link-draft-preview p { margin: 0; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rule-link-term { position: relative; display: inline; min-height: 0; padding: 0 1px; border: 0; border-radius: 4px; background: none; color: var(--green); font: inherit; font-weight: 600; cursor: pointer; }
+.rule-link-term[aria-pressed="true"] { background: var(--cream); }
+.rule-link-term span { text-decoration: underline wavy var(--green) 1px; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.rule-link-term small { display: inline-grid; place-items: center; min-width: 12px; height: 12px; margin-inline-start: 3px; padding: 0 2px; vertical-align: super; border-radius: 9px; background: var(--green); color: var(--white); font-size: 10px; font-weight: 700; line-height: 1; }
+.rule-link-term::before { content: ''; position: absolute; inset: -9px 0; }
+.rule-link-picker-heading { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; color: var(--green); font-size: 14px; }
+.rule-link-picker-heading > span { display: inline-grid; place-items: center; flex: 0 0 20px; height: 20px; border-radius: 50%; background: var(--green); color: var(--white); font-size: 12px; }
+.rule-link-candidates { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.rule-link-candidate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.rule-link-candidate-text { display: grid; gap: 4px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: start; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+button.rule-link-candidate-text { cursor: pointer; }
+.rule-link-candidate-statement, .rule-link-candidate-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.rule-link-candidate-text[aria-expanded="true"] > span { display: block; }
+.rule-link-candidate-note { color: var(--muted); font-size: 12px; }
+.rule-link-establish { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 70px; padding: 0 4px; border: 1px solid var(--green); border-radius: 8px; background: var(--green); color: var(--white); font-size: 13px; font-weight: 700; cursor: pointer; }
+.rule-link-establish[aria-pressed="true"] { background: var(--cream); color: var(--green); }
+.rule-link-establish > svg { width: 14px; height: 14px; }
+.rule-statement-link { color: var(--green); text-decoration: underline; text-underline-offset: 2px; }
+
 /* The side panel over the record form: 85% of a phone's width, 380px on wider screens.
    Vertical scrolling and pinch zoom stay native; a sideways swipe is left to the close gesture. */
 .existing-rules-layer { --existing-rules-motion: 220ms cubic-bezier(.22, .61, .36, 1); position: fixed; inset: 0; z-index: 110; overflow: clip; }

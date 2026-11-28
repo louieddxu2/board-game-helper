@@ -5,6 +5,7 @@ import type { RuleCard } from '../shared/types';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
 import { TagFilterRow } from './FilterRows';
 import { useDialogScrollLock } from './useDialogScrollLock';
+import { RuleLinkDrawerContent, type RuleLinkDraft } from './RuleLinkDrawerContent';
 
 const NO_CLASSIFICATION_TAGS: never[] = [];
 /** A rightward swipe this far, and more sideways than up or down, closes the drawer. */
@@ -24,11 +25,12 @@ const clearDrag = (layer: HTMLElement, closing = false) => {
  * Lets a contributor look over the selected game's published rules without leaving the record page,
  * with rules that resemble what they are typing listed first. Uses the rules already loaded with the game.
  */
-export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, onClose }: {
+export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, linkDraft, onClose }: {
   open: boolean;
   gameName: string;
   rules: RuleCard[];
   drafts: DraftRule[];
+  linkDraft?: RuleLinkDraft;
   onClose(): void;
 }) => {
   const titleId = useId();
@@ -165,15 +167,17 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, onClose }: 
       onLostPointerCapture={(event) => { if (event.target === event.currentTarget) endSwipe(event); }}>
       <header className="existing-rules-header">
         <div className="existing-rules-title">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{gameName}・既有 {rules.length} 條規則</h2>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{linkDraft ? '加入關聯規則' : `${gameName}・既有 ${rules.length} 條規則`}</h2>
           <button type="button" className="existing-rules-close" aria-label="關閉" onClick={onClose}>✕</button>
         </div>
+        {linkDraft ? <p className="existing-rules-hint">{gameName}</p> : <>
         <p className="existing-rules-hint">點一下展開完整內容；草稿不會離開這一頁</p>
         {rules.length >= SEARCH_FROM && <input type="search" className="existing-rules-search" value={filters.ruleQuery}
           onChange={(event) => filters.setRuleQuery(event.target.value)} placeholder="在既有規則中搜尋…" aria-label="在既有規則中搜尋" />}
         <TagFilterRow options={filters.tagOptions} hasActiveFilters={filters.hasActiveFilters} onToggle={filters.toggleTag} onClear={filters.clearAllFilters} />
+        </>}
       </header>
-      <ul className="existing-rules-list">
+      {linkDraft ? <RuleLinkDrawerContent key={linkDraft.id} draft={linkDraft} rules={rules} /> : <ul className="existing-rules-list">
         {listed.length === 0 && <li className="existing-rules-empty">沒有符合條件的規則。</li>}
         {listed.map(({ rule, match }) => <li key={rule.id}>
           <button type="button" className="existing-rule" aria-expanded={expanded.has(rule.id)} onClick={() => toggle(rule.id)}>
@@ -182,7 +186,7 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, onClose }: 
             {rule.tags.length > 0 && <span className="existing-rule-tags">{rule.tags.map((tag) => `#${tag.name}`).join(' ')}</span>}
           </button>
         </li>)}
-      </ul>
+      </ul>}
     </aside>
   </div>;
 };

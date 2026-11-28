@@ -113,10 +113,12 @@ export const GamePage = () => {
     if (!game || !location.hash.startsWith('#rule-')) return;
     const hashKey = `${game.id}:${location.hash}`;
     if (handledRuleHash.current === hashKey) return;
-    handledRuleHash.current = hashKey;
     try {
       const ruleId = decodeURIComponent(location.hash.slice('#rule-'.length));
-      if (game.rules.some((rule) => rule.id === ruleId)) setExpandedRuleId(ruleId);
+      // A cached game can arrive before the newly posted rule it links to.
+      if (!game.rules.some((rule) => rule.id === ruleId)) return;
+      handledRuleHash.current = hashKey;
+      setExpandedRuleId(ruleId);
     } catch {
       // Ignore malformed external hashes instead of crashing the page.
     }
@@ -324,6 +326,8 @@ export const GamePage = () => {
           searchPattern={filters.matches?.get(rule)}
           gameName={game.displayName}
           showGameContext={false}
+          ruleLinkHref={(targetRuleId) => game.rules.some(target => target.id === targetRuleId && target.status === 'published')
+            ? `/games/${encodeURIComponent(game.slug)}#rule-${encodeURIComponent(targetRuleId)}` : undefined}
           onToggleExpanded={toggleExpanded}
           onTagClick={toggleTag}
           onPlayerCountsClick={togglePlayerCounts}

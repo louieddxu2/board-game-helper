@@ -12,6 +12,8 @@ import { contributionErrorCode, initialReviewStatus, isTrustedEditor, queryContr
 import { isSafeExternalUrl } from '../../src/shared/externalUrl';
 import { ensureRuleGameVariantStatements, resolveRuleBaseGame } from '../data/gameEntities';
 import { findGameByRequestedName } from '../data/gameNameMatch';
+import { locateRuleLinks } from '../../src/shared/ruleLinks';
+import { publishedRuleLinkTargets, ruleLinksSchema, serializeRuleLinks } from '../data/ruleLinks';
 
 const submissionsRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
@@ -26,6 +28,7 @@ export const submissionSchema = z.object({
   idempotencyKey: z.string().min(8).max(120),
   rules: z.array(z.object({
     statement: z.string().trim().min(1).max(2000),
+    ruleLinks: ruleLinksSchema.optional(),
     commonMistake: z.string().trim().max(2000).optional(),
     details: z.string().trim().max(5000).optional(),
     flowStage: z.enum(FLOW_STAGES).optional(),
@@ -40,6 +43,8 @@ export const submissionSchema = z.object({
     newTagNames: z.array(z.string().trim().min(1).max(40)).max(6).optional(),
   }).refine((value) => (value.tagIds?.length ?? 0) + (value.newTagNames?.length ?? value.tagNames?.length ?? 0) <= 6, {
     message: '最多只能選擇 6 個標籤',
+  }).refine(({ statement, ruleLinks }) => !ruleLinks || locateRuleLinks(statement, ruleLinks).length === ruleLinks.length, {
+    message: 'invalid_rule_links', path: ['ruleLinks'],
   })).min(1).max(20),
 }).refine((value) => Boolean(value.gameId) !== Boolean(value.newGame), {
   message: 'exactly_one_game_target_required',
@@ -127,6 +132,11 @@ submissionsRoutes.post('/api/submissions', requireUser, async (c) => {
     }
   }
   if (!gameId) return c.json({ error: 'game_not_found' }, 404);
+  const ruleLinks = parsed.data.rules.flatMap(rule => rule.ruleLinks ?? []);
+  if (ruleLinks.length) {
+    const publishedTargets = await publishedRuleLinkTargets(getDatabase(c), gameId, ruleLinks);
+    if (ruleLinks.some(link => !publishedTargets.has(link.targetRuleId))) return c.json({ error: 'invalid_rule_link_target' }, 409);
+  }
   const submissionId = createId('sub');
   const ruleIds: string[] = [];
   statements.push(getDatabase(c).statement(`
@@ -156,8 +166,8 @@ submissionsRoutes.post('/api/submissions', requireUser, async (c) => {
       INSERT INTO rules (
         id, submission_id, game_id, statement, common_mistake, details,
         flow_stage, categories_json, player_counts_json, edition_notes_json, edition_note, source_label, source_url,
-        pending_review_by, status, created_by, created_at, updated_at, review_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?)
+        pending_review_by, status, created_by, created_at, updated_at, rule_links_json, review_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?)
     `).bind(
       ruleId, submissionId, gameId, input.statement,
       cleanOptional(input.commonMistake, 2000) ?? null,
@@ -169,7 +179,7 @@ submissionsRoutes.post('/api/submissions', requireUser, async (c) => {
       cleanOptional(input.sourceLabel ?? parsed.data.sourceLabel, 300) ?? null,
       cleanOptional(input.sourceUrl ?? parsed.data.sourceUrl, 2000) ?? null,
       initialReviewStatus(user) === 'pending' ? user.id : null,
-      user.id, timestamp, timestamp, initialReviewStatus(user),
+      user.id, timestamp, timestamp, serializeRuleLinks(input.ruleLinks), initialReviewStatus(user),
     ));
     statements.push(...await ensureRuleGameVariantStatements(
       getDatabase(c), gameId, ruleId, editionNotes, timestamp,

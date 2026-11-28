@@ -9,6 +9,8 @@ import { normalizedReviewContent, REVIEW_FORMAT, REVIEW_SCHEMA_VERSION, reviewCo
 import { parseReviewCsv, serializeReviewCsv } from '../review-csv';
 import { setNoCache, ruleSelect, cleanTagNames, tagWriteStatements, reviewContentFromRow, reviewRuleSelect, RuleRow, ReviewRuleRow } from './shared';
 import { ensureRuleGameVariantStatements } from '../data/gameEntities';
+import { rebaseRuleLinks } from '../../src/shared/ruleLinks';
+import { parseStoredRuleLinks, serializeRuleLinks } from '../data/ruleLinks';
 
 const reviewRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
@@ -390,22 +392,24 @@ reviewRoutes.post('/api/admin/review/decisions', requireRole('admin'), async (c)
     });
     const revisionId = createId('rev');
     const editionNotes = proposed.editionNotes ?? (proposed.editionNote ? [proposed.editionNote] : []);
+    const existingLinks = parseStoredRuleLinks(existingRule.rule_links_json, existingRule.statement);
+    const ruleLinks = serializeRuleLinks(rebaseRuleLinks(existingRule.statement, proposed.statement, existingLinks));
 
     statements.push(
       getDatabase(c).statement(`
         INSERT INTO rule_revisions (id, rule_id, previous_json, edited_by, reason, created_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).bind(revisionId, row.target_id, JSON.stringify(currentContent), user.id, 'manual_review', timestamp),
+      `).bind(revisionId, row.target_id, JSON.stringify({ ...currentContent, rule_links_json: serializeRuleLinks(existingLinks) }), user.id, 'manual_review', timestamp),
       getDatabase(c).statement(`
         UPDATE rules SET statement = ?, common_mistake = ?, details = ?, flow_stage = ?, categories_json = ?,
           player_counts_json = ?, edition_notes_json = ?, edition_note = ?,
-          source_label = ?, source_url = ?, updated_at = ? WHERE id = ?
+          source_label = ?, source_url = ?, rule_links_json = ?, updated_at = ? WHERE id = ?
       `).bind(
         proposed.statement, proposed.commonMistake || null, proposed.details || null, proposed.flowStage,
         JSON.stringify(proposed.categories ?? []),
         JSON.stringify(proposed.playerCounts ?? []),
         JSON.stringify(editionNotes), editionNotes[0] ?? null,
-        proposed.sourceLabel || null, proposed.sourceUrl || null, timestamp, row.target_id,
+        proposed.sourceLabel || null, proposed.sourceUrl || null, ruleLinks, timestamp, row.target_id,
       ),
       getDatabase(c).statement(`
         UPDATE review_proposals

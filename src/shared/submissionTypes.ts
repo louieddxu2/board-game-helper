@@ -1,8 +1,10 @@
 import type { RuleCard } from './contentTypes';
 import type { ContributionReviewStatus, FlowStage, RuleCategory } from './ruleTypes';
+import type { RuleLink } from './ruleLinks';
 
 export interface SubmissionRuleInput {
   statement: string;
+  ruleLinks?: RuleLink[];
   commonMistake?: string;
   details?: string;
   flowStage?: FlowStage;

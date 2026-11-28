@@ -170,12 +170,13 @@ gamesRoutes.get('/api/games/:identifier', async (c) => {
     `).bind(game.id, includePrivate ? 1 : 0).all<GameVariantRow>(),
   ]);
   const ruleRows = rulesResult.results ?? [];
+  const publishedRuleIds = new Set(ruleRows.filter(row => row.status === 'published').map(row => row.id));
   const nicknameMap = await resolvePublicNicknames(getDatabase(c), ruleRows);
   const detail: GameDetail = {
     ...toGame(game),
     ruleCount: ruleRows.length,
     aliases: (aliasesResult.results ?? []).map((row) => row.alias),
-    rules: ruleRows.map((row) => toRule(row, undefined, nicknameMap)),
+    rules: ruleRows.map((row) => toRule(row, undefined, nicknameMap, publishedRuleIds)),
     variants: (variantsResult.results ?? []).map((row) => ({
       id: row.id,
       displayName: row.display_name,

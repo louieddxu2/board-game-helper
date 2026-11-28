@@ -5,6 +5,7 @@ import {
 } from './attributeDirectRatings';
 import { applyGameCatalogChanges } from './gameCatalog';
 import type { AttributeRankingBallot } from '../shared/attributeRankingBallot';
+import type { RuleLink } from '../shared/ruleLinks';
 
 export const HOUR_CACHE_FRESH_MS = 60 * 60 * 1000;
 
@@ -172,7 +173,7 @@ export interface DraftRecord {
   game?: { id: string; slug: string; displayName: string; englishName?: string };
   gameQuery: string;
   englishName?: string;
-  rules: Array<{ id: string; statement: string; commonMistake?: string; details?: string; flowStage?: FlowStage; categories?: RuleCategory[]; playerCounts?: number[]; editionNotes?: string[]; editionNote?: string; sourceLabel?: string; sourceUrl?: string; tagSelections?: TagSelection[]; tagNames?: string[] }>;
+  rules: Array<{ id: string; statement: string; ruleLinks?: RuleLink[]; commonMistake?: string; details?: string; flowStage?: FlowStage; categories?: RuleCategory[]; playerCounts?: number[]; editionNotes?: string[]; editionNote?: string; sourceLabel?: string; sourceUrl?: string; tagSelections?: TagSelection[]; tagNames?: string[] }>;
   sourceLabel?: string;
   sourceUrl?: string;
   updatedAt: number;

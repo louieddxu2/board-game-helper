@@ -29,6 +29,7 @@ export interface RuleCardProps {
   previewLines?: number;
   /** Leaves the game name to the surrounding game tabs; a link that appears on keyboard focus still opens the rule. */
   hideTitle?: boolean;
+  ruleLinkHref?: (targetRuleId: string) => string | undefined;
 }
 
 const toggleFromKeyboard = (event: React.KeyboardEvent<HTMLParagraphElement>, onToggle: () => void) => {
@@ -54,6 +55,7 @@ export const RuleCard = ({
   onToggleImportance,
   previewLines,
   hideTitle = false,
+  ruleLinkHref,
 }: RuleCardProps) => {
   const navigate = useNavigate();
   const toastState = useContext(ToastContext);
@@ -211,7 +213,7 @@ export const RuleCard = ({
 
       </div>}
 
-      <RuleCardBody rule={rule} searchPattern={searchPattern} previewLines={previewLines} toggleProps={expandedTextToggleProps} />
+      <RuleCardBody rule={rule} searchPattern={searchPattern} previewLines={previewLines} toggleProps={expandedTextToggleProps} ruleLinkHref={ruleLinkHref} onCollapse={onToggleExpanded} />
 
       {/* 第五行：來源與右下角操作按鈕 */}
       <div className="rule-card-footer">

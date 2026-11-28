@@ -20,6 +20,8 @@ import { localDb, type DraftRecord } from '../lib/localDb';
 import { parseRuleDraftImport } from '../lib/ruleDraftImport';
 import { hydrateRuleTags } from '../lib/tagHydration';
 import { hasRuleDraftContent, ruleDraftSummary } from '../lib/ruleDraftSummary';
+import { includeEstablishedRuleLinks, suggestRuleLinks } from '../lib/ruleLinkSuggestions';
+import { locateRuleLinks, MAX_RULE_LINKS, rebaseRuleLinks, type RuleLink } from '../shared/ruleLinks';
 import { useRuleDraftAutosave } from './useRuleDraftAutosave';
 import zhTWCopy from '../content/zh-TW.json';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
@@ -31,6 +33,7 @@ const NO_EXISTING_RULES: RuleCard[] = [];
 type RuleInput = {
   id: string;
   statement: string;
+  ruleLinks?: RuleLink[];
   commonMistake?: string;
   details?: string;
   flowStage?: FlowStage;
@@ -57,6 +60,8 @@ export const AddPage = () => {
   // The selected game's published rules, already loaded with it, for the side panel that compares drafts against them.
   const [existingRules, setExistingRules] = useState<{ gameId: string; rules: RuleCard[] }>();
   const [existingRulesOpen, setExistingRulesOpen] = useState(false);
+  const [linkDraftId, setLinkDraftId] = useState<string>();
+  const [comparedDrafts, setComparedDrafts] = useState<Record<string, { statement: string; gameId: string }>>({});
   const [englishName, setEnglishName] = useState('');
   const [rules, setRules] = useState<RuleInput[]>([blankRule()]);
   const [activeRuleId, setActiveRuleId] = useState(() => rules[0].id);
@@ -95,6 +100,10 @@ export const AddPage = () => {
   draftReadyRef.current = draftReady;
   const selectedGameId = game?.id;
   const shownExistingRules = existingRules && existingRules.gameId === selectedGameId ? existingRules.rules : NO_EXISTING_RULES;
+  const linkSuggestions = useMemo(() => Object.fromEntries(Object.entries(comparedDrafts)
+    .filter(([, comparison]) => comparison.gameId === selectedGameId)
+    .map(([id, comparison]) => [id, suggestRuleLinks(comparison.statement, shownExistingRules)])), [comparedDrafts, selectedGameId, shownExistingRules]);
+  const suggestedLinksFor = (rule: RuleInput) => comparedDrafts[rule.id]?.statement === rule.statement ? linkSuggestions[rule.id] ?? [] : [];
   const draftsForComparison = useMemo(() => rules.map((rule) => ({
     statement: rule.statement, tags: (rule.tagSelections ?? []).map((tag) => tag.name),
   })), [rules]);
@@ -112,6 +121,9 @@ export const AddPage = () => {
     setGame(baseGame);
     setGameQuery(baseGame.displayName);
     setEnglishName(baseGame.englishName ?? '');
+    if (selectedGameId && selectedGameId !== baseGame.id) {
+      setRules(current => current.map(rule => rule.ruleLinks?.length ? { ...rule, ruleLinks: undefined } : rule));
+    }
     // Searching an expansion selects its base game; keep the expansion as the rules' edition.
     if (matchedVariantName) {
       setRules((current) => current.map((rule) => rule.editionNotes?.length ? rule : { ...rule, editionNotes: [matchedVariantName] }));
@@ -248,6 +260,33 @@ export const AddPage = () => {
     if (ruleEntryLocked) { showToast(ruleEntryMessage, 'info'); return; }
     setRules((current) => current.map((rule) => rule.id === id ? { ...rule, ...patch } : rule));
   };
+  const compareRuleLinks = (ruleId: string, statement: string) => {
+    if (!selectedGameId) return;
+    setComparedDrafts(current => current[ruleId]?.statement === statement && current[ruleId].gameId === selectedGameId
+      ? current : { ...current, [ruleId]: { statement, gameId: selectedGameId } });
+  };
+  const toggleRuleLink = (draftId: string, link: RuleLink) => {
+    setRules(current => current.map(rule => {
+      if (rule.id !== draftId || !rule.statement.startsWith(link.text, link.start)) return rule;
+      const links = locateRuleLinks(rule.statement, rule.ruleLinks);
+      const existing = links.find(entry => entry.start === link.start);
+      const others = links.filter(entry => entry.start !== link.start);
+      if (existing?.targetRuleId === link.targetRuleId) return { ...rule, ruleLinks: others };
+      if (others.length >= MAX_RULE_LINKS || !shownExistingRules.some(target => target.id === link.targetRuleId)) return rule;
+      return { ...rule, ruleLinks: locateRuleLinks(rule.statement, [...others, link]) };
+    }));
+  };
+  const selectedLinkDraft = rules.find(rule => rule.id === linkDraftId);
+  const drawerLinks = selectedLinkDraft && locateRuleLinks(selectedLinkDraft.statement, selectedLinkDraft.ruleLinks);
+  const linkDraft = selectedLinkDraft && drawerLinks ? {
+    id: selectedLinkDraft.id, number: rules.indexOf(selectedLinkDraft) + 1, statement: selectedLinkDraft.statement,
+    links: drawerLinks, suggestions: includeEstablishedRuleLinks(suggestedLinksFor(selectedLinkDraft), drawerLinks),
+    onToggle: (link: RuleLink) => toggleRuleLink(selectedLinkDraft.id, link),
+  } : undefined;
+  const openExistingRules = (draftId?: string) => {
+    setLinkDraftId(draftId);
+    setExistingRulesOpen(true);
+  };
   const addRuleAfter = (id?: string) => {
     if (ruleEntryLocked) { showToast(ruleEntryMessage, 'info'); return; }
     if (isGeneralContributor && rules.length >= maxRuleInputs) { showToast(quotaLimitMessage, 'info'); return; }
@@ -312,6 +351,11 @@ export const AddPage = () => {
       idempotencyKey: crypto.randomUUID(),
       rules: validRules.map((rule) => ({
         statement: rule.statement.trim(), commonMistake: rule.commonMistake?.trim() || undefined,
+        ...(game && rule.ruleLinks?.length ? {
+          ruleLinks: locateRuleLinks(rule.statement.trim(), rule.ruleLinks.map(link => ({
+            ...link, start: link.start - (rule.statement.length - rule.statement.trimStart().length),
+          }))),
+        } : {}),
         details: rule.details?.trim() || undefined, flowStage: rule.flowStage,
         categories: rule.categories, playerCounts: rule.playerCounts, editionNotes: rule.editionNotes,
         sourceLabel: rule.sourceLabel?.trim() || undefined, sourceUrl: rule.sourceUrl?.trim() || undefined,
@@ -331,7 +375,16 @@ export const AddPage = () => {
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'PENDING_RULE_LIMIT_REACHED') setError(quotaLimitMessage);
       else if (caught instanceof ApiError && caught.code === 'PENDING_GAME_LIMIT_REACHED') setError(gameSelectionMessage);
-      else if (caught instanceof ApiError && caught.status === 401) setError('登入狀態已失效，請重新登入後再送出。');
+      else if (caught instanceof ApiError && caught.code === 'invalid_rule_link_target' && game) {
+        await localDb.removePending(payload.idempotencyKey).catch(() => undefined);
+        const gameId = game.id;
+        const applyRules = async ({ game: detail }: { game: GameDetail }) => {
+          const rules = await hydrateRuleTags(detail.rules.filter(rule => rule.status === 'published'));
+          setExistingRules(current => current?.gameId === gameId ? { gameId, rules } : current);
+        };
+        void localDb.invalidateGame(gameId).then(() => api.game(gameId, canEdit, applyRules)).then(applyRules).catch(() => undefined);
+        setError('有關聯規則目前無法使用。請開啟「關聯規則」移除無法查看的連結，再送出。');
+      } else if (caught instanceof ApiError && caught.status === 401) setError('登入狀態已失效，請重新登入後再送出。');
       else setError(queued ? '尚未成功同步，內容已保留在這台裝置，請稍後再試。' : '目前無法儲存本機備份，尚未送出。請保留此頁或先複製內容。');
     } finally { setSaving(false); }
   };
@@ -411,7 +464,10 @@ export const AddPage = () => {
     </div>}
     <div className={game ? 'record-game-fields two-columns' : 'record-game-fields'}>
       <div className="record-game-name-field">
-        <div className="field-label-row"><span>遊戲名稱 *</span>{game && <button type="button" className="text-action" onClick={() => { setGame(undefined); setEnglishName(''); }}>重新選擇</button>}</div>
+        <div className="field-label-row"><span>遊戲名稱 *</span>{game && <button type="button" className="text-action" onClick={() => {
+          setGame(undefined); setEnglishName('');
+          setRules(current => current.map(rule => rule.ruleLinks?.length ? { ...rule, ruleLinks: undefined } : rule));
+        }}>重新選擇</button>}</div>
         {game ? <input value={game.displayName} readOnly aria-label="遊戲名稱" /> : <GameSearch value={gameQuery} onChange={setGameQuery} onSelect={selectGame} includeGamesWithoutPublishedRules placeholder="搜尋或輸入遊戲名稱" />}
         {/* Offered only while the name is empty; once anything is typed or chosen the row is no longer useful. */}
         {!game && !gameQuery.trim() && recentGames.length > 0 && <div className="recent-game-chips"><span>最近：</span><div className="recent-game-chips-list" data-drag-scroll>{recentGames.slice(0, 6).map((recent) => <button type="button" key={recent.id} onClick={() => selectGame({ ...recent, ruleCount: 0, updatedAt: Date.now() })}>{recent.displayName}</button>)}</div></div>}
@@ -420,13 +476,18 @@ export const AddPage = () => {
       {(game || englishName) && <label>英文名稱<input value={englishName} readOnly={Boolean(game)} onChange={(event) => setEnglishName(event.target.value)} /></label>}
     </div>
     <div className="rule-input-list">
-      <div className="list-heading"><h2>這次玩錯的規則</h2>{shownExistingRules.length > 0 && <button type="button" className="existing-rules-open" onClick={() => setExistingRulesOpen(true)}>對照既有規則 <b>{shownExistingRules.length}</b></button>}</div>
+      <div className="list-heading"><h2>這次玩錯的規則</h2>{shownExistingRules.length > 0 && <button type="button" className="existing-rules-open" onClick={() => openExistingRules()}>對照既有規則 <b>{shownExistingRules.length}</b></button>}</div>
       {ruleEntryLocked ? <button type="button" className="rule-entry-gate" onClick={() => showToast(ruleEntryMessage, 'info')}>
         {remainingRules === 0 ? '目前沒有可投稿的規則額度' : '請先選擇一款既有遊戲'}
         <small>{remainingRules === 0 ? '請查看右上方的投稿說明。' : '目前無法建立新遊戲，詳見右上方的投稿說明。'}</small>
       </button> : rules.map((rule, index) => {
         const active = activeRuleId === rule.id;
-        return <div className={`rule-input ${active ? 'active' : 'collapsed'}`} key={rule.id}>
+        const linkCount = rule.ruleLinks?.length ?? 0;
+        const linkButton = (linkCount > 0 || suggestedLinksFor(rule).length > 0) && <button type="button" className="rule-links-action"
+          aria-label={`第 ${index + 1} 條的關聯規則，${linkCount ? `已建立 ${linkCount} 條` : '有候選'}`} aria-haspopup="dialog" onClick={() => openExistingRules(rule.id)}>
+          <span>關聯<br />規則</span><b aria-hidden="true">{linkCount || '?'}</b>
+        </button>;
+        return <div className={`rule-input ${active ? 'active' : 'collapsed'}${shownExistingRules.length || linkCount ? ' has-link-space' : ''}`} key={rule.id}>
           <div className="rule-input-rail">
             <span className="rule-number">{index + 1}</span>
             {active && <button type="button" className="rule-remove-button" onClick={() => removeRule(rule.id)} aria-label={`移除第 ${index + 1} 條`}>
@@ -436,8 +497,18 @@ export const AddPage = () => {
             </button>}
           </div>
           {active ? <div className="rule-input-fields">
-            <label htmlFor={`rule-${rule.id}`}>{zhTWCopy.terms.correctRule} *</label>
-            <textarea id={`rule-${rule.id}`} ref={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement} onChange={(event) => setRule(rule.id, { statement: event.target.value })} />
+            <div className="rule-input-statement-row">
+              <div className="rule-input-statement">
+                <label htmlFor={`rule-${rule.id}`}>{zhTWCopy.terms.correctRule} *</label>
+                <textarea id={`rule-${rule.id}`} ref={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement}
+                  onBlur={(event) => compareRuleLinks(rule.id, event.currentTarget.value)}
+                  onChange={(event) => {
+                    const statement = event.target.value;
+                    setRule(rule.id, { statement, ...(rule.ruleLinks?.length ? { ruleLinks: rebaseRuleLinks(rule.statement, statement, rule.ruleLinks) } : {}) });
+                  }} />
+              </div>
+              {linkButton}
+            </div>
             <label>{zhTWCopy.terms.mistakeSituation}<textarea rows={2} value={rule.commonMistake ?? ''} onChange={(event) => setRule(rule.id, { commonMistake: event.target.value })} /></label>
             <label>補充說明<textarea rows={2} value={rule.details ?? ''} onChange={(event) => setRule(rule.id, { details: event.target.value })} /></label>
             <TagInput value={rule.tagSelections ?? []} onChange={(tagSelections) => setRule(rule.id, { tagSelections })} canCreate={isAdmin} label="標籤" detectionInput={{ statement: rule.statement, commonMistake: rule.commonMistake, details: rule.details }} />
@@ -447,15 +518,18 @@ export const AddPage = () => {
               variants={selectedGameId && gameEditionOptions?.gameId === selectedGameId ? gameEditionOptions.variants : []}
               onChange={(editionNotes) => setRule(rule.id, { editionNotes })} />
             <div className="two-columns"><label>來源名稱<input value={rule.sourceLabel ?? ''} onChange={(event) => setRule(rule.id, { sourceLabel: event.target.value })} /></label><label>資料網址<input type="url" value={rule.sourceUrl ?? ''} onChange={(event) => setRule(rule.id, { sourceUrl: event.target.value })} /></label></div>
-          </div> : <button type="button" className="rule-input-summary" onClick={() => { setActiveRuleId(rule.id); focusRuleAfterRender.current = rule.id; }}>{rule.statement.trim() || `新增${zhTWCopy.terms.correctRule}`}</button>}
+          </div> : <div className="rule-input-statement-row">
+            <button type="button" className="rule-input-summary" onClick={() => { setActiveRuleId(rule.id); focusRuleAfterRender.current = rule.id; }}>{rule.statement.trim() || `新增${zhTWCopy.terms.correctRule}`}</button>
+            {linkButton}
+          </div>}
         </div>;
       })}
       <button type="button" className="add-row-button" onClick={() => addRuleAfter()}>＋新增一條規則</button>
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     <p className="submission-privacy-note">投稿會公開；帳號資料處理請見 <Link to="/privacy">隱私與資料說明</Link>。</p>
-    <ExistingRulesDrawer open={existingRulesOpen && shownExistingRules.length > 0} gameName={game?.displayName ?? ''} rules={shownExistingRules}
-      drafts={draftsForComparison} onClose={() => setExistingRulesOpen(false)} />
+    <ExistingRulesDrawer open={existingRulesOpen && (shownExistingRules.length > 0 || Boolean(linkDraft))} gameName={game?.displayName ?? ''} rules={shownExistingRules}
+      drafts={draftsForComparison} linkDraft={linkDraft} onClose={() => setExistingRulesOpen(false)} />
     <div className="sticky-submit"><button type="button" className="button secondary mobile-cancel-btn" onClick={() => void handleCancel()}>取消</button><p className={`submit-info-text draft-status-${draftStorage.status}`} role="status" aria-label="草稿儲存狀態">{draftStorage.status === 'error' ? <>草稿儲存失敗，最新內容尚未保留。<button type="button" className="text-action" onClick={() => void draftStorage.saveNow()}>重試儲存</button></> : draftStorage.status === 'saving' ? '草稿儲存中…' : `草稿已儲存於 ${new Date(draftStorage.savedAt!).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}`}</p><button className="button primary save-button" type="button" disabled={(!game && !gameQuery.trim()) || validRules.length === 0 || saving || ruleEntryLocked} onClick={() => void requestSubmit()}>{saving ? '送出中…' : `送出 ${validRules.length} 條規則`}</button></div>
   </section>;
 };

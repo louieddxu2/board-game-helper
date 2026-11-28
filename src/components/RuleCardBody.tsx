@@ -1,22 +1,39 @@
 import type { RuleCard } from '../shared/types';
+import { Fragment } from 'react';
+import { Link } from 'react-router-dom';
+import { locateRuleLinks } from '../shared/ruleLinks';
 import zhTWCopy from '../content/zh-TW.json';
 import { useRulePreview } from './useRulePreview';
 import { markRuleMatches } from './CompactRuleSearch';
 
 type TextToggleProps = React.HTMLAttributes<HTMLParagraphElement>;
 
-export const RuleCardBody = ({ rule, searchPattern, previewLines, toggleProps = {} }: {
+export const RuleCardBody = ({ rule, searchPattern, previewLines, toggleProps = {}, ruleLinkHref, onCollapse }: {
   rule: RuleCard;
   searchPattern?: RegExp;
   previewLines?: number;
   toggleProps?: TextToggleProps;
+  ruleLinkHref?: (targetRuleId: string) => string | undefined;
+  onCollapse?: () => void;
 }) => {
   const { bodyRef, truncated } = useRulePreview(previewLines, JSON.stringify([rule.statement, rule.commonMistake, rule.details]));
   const textClass = toggleProps.onClick ? ' rule-toggle-text' : '';
   const metrics = previewLines ? <span className="rule-preview-metrics" aria-hidden="true" /> : null;
+  const links = ruleLinkHref ? locateRuleLinks(rule.statement, rule.ruleLinks).flatMap(link => {
+    const href = ruleLinkHref(link.targetRuleId);
+    return href ? [{ ...link, href }] : [];
+  }) : [];
+  let cursor = 0;
+  const statement = links.length ? <>{links.map(({ start, text, href }) => {
+    const before = rule.statement.slice(cursor, start);
+    cursor = start + text.length;
+    return <Fragment key={start}>{markRuleMatches(before, searchPattern)}<Link className="rule-statement-link" to={href}
+      onClick={event => event.stopPropagation()}>{markRuleMatches(text, searchPattern)}</Link></Fragment>;
+  })}{markRuleMatches(rule.statement.slice(cursor), searchPattern)}</> : markRuleMatches(rule.statement, searchPattern);
   const content = <>
     <div className="rule-statement-section">
-      <p className={`statement-text${textClass}`} {...toggleProps}>{markRuleMatches(rule.statement, searchPattern)}{metrics}</p>
+      <p className={`statement-text${textClass}`} {...(links.length ? { onClick: toggleProps.onClick } : toggleProps)}>{statement}{metrics}</p>
+      {links.length > 0 && onCollapse && <button type="button" className="text-action" aria-expanded="true" onClick={onCollapse}>收合規則</button>}
     </div>
     {rule.commonMistake && <div className="mistake">
       <strong className="mistake-badge"><span>{zhTWCopy.terms.mistakeSituation.slice(0, 2)}<br />{zhTWCopy.terms.mistakeSituation.slice(2)}</span></strong>

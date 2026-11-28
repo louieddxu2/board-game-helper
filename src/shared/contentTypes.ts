@@ -1,5 +1,6 @@
 import type { GameSummary, GameVariantSummary } from './catalogTypes';
 import type { ContributionReviewStatus, FlowStage, RuleCategory } from './ruleTypes';
+import type { RuleLink } from './ruleLinks';
 
 export interface TagSummary {
   id: string;
@@ -43,6 +44,7 @@ export interface RuleCard {
   id: string;
   gameId: string;
   statement: string;
+  ruleLinks?: RuleLink[];
   commonMistake?: string;
   details?: string;
   flowStage?: FlowStage | null;
