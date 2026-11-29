@@ -39,8 +39,8 @@ test('saves and removes rule links through the editor and validates link spans a
   const field = editor.getByRole('textbox', { name: '正確規則' });
   await field.click();
   await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.insertText(statement);
-  await expect(field).toHaveValue(statement);
+  await page.keyboard.insertText(`  ${statement}  `);
+  await expect(field).toHaveValue(`  ${statement}  `);
   const action = editor.getByRole('button', { name: /^關聯規則/ });
   await expect(action).toHaveCount(0);
   await editor.getByRole('textbox', { name: '補充說明' }).click();
@@ -53,6 +53,8 @@ test('saves and removes rule links through the editor and validates link spans a
   await expect(panel).toHaveCount(0);
   await expect(action).toBeFocused();
   await expect(action).toHaveAccessibleName('關聯規則，已建立 1 條');
+  const inlinePreview = editor.locator('.rule-statement-preview');
+  await expect(inlinePreview.locator('span')).toHaveText('Town Hall');
   expect((await (await page.request.get(ruleUrl)).json()).rule.statement).toBe(original);
 
   const sendEdit = async () => {
@@ -80,6 +82,7 @@ test('saves and removes rule links through the editor and validates link spans a
   await action.click();
   await panel.getByRole('button', { name: '已建立，移除連結' }).click();
   await panel.getByRole('button', { name: '關閉', exact: true }).click();
+  await expect(inlinePreview).toHaveCount(0);
   expect((await save()).ruleLinks).toBeUndefined();
   expect((await (await page.request.get(ruleUrl)).json()).rule.ruleLinks).toBeUndefined();
 });

@@ -8,6 +8,7 @@ import { PlayerCountInput } from '../components/PlayerCountInput';
 import { TagInput } from '../components/TagInput';
 import { RuleCategoryInput } from '../components/RuleCategoryInput';
 import { ExistingRulesDrawer } from '../components/ExistingRulesDrawer';
+import { RuleStatementTextarea } from '../components/RuleStatementTextarea';
 import { useSession } from '../context/SessionContext';
 import { FirstLoginNickname } from '../components/FirstLoginNickname';
 import { GoogleSignIn } from '../components/GoogleSignIn';
@@ -495,7 +496,7 @@ export const AddPage = () => {
           {active ? <div className="rule-input-fields">
             <div className="rule-input-statement">
               <label htmlFor={`rule-${rule.id}`}>{zhTWCopy.terms.correctRule} *</label>
-              <textarea id={`rule-${rule.id}`} ref={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement}
+              <RuleStatementTextarea id={`rule-${rule.id}`} inputRef={(node) => { inputRefs.current[rule.id] = node; }} rows={2} value={rule.statement} links={rule.ruleLinks}
                 onBlur={(event) => compareRuleLinks(rule.id, event.currentTarget.value)}
                 onChange={(event) => {
                   const statement = event.target.value;

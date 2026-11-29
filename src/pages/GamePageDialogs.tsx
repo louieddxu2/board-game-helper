@@ -5,6 +5,7 @@ import { PlayerCountInput } from '../components/PlayerCountInput';
 import { RuleCategoryInput } from '../components/RuleCategoryInput';
 import { TagInput } from '../components/TagInput';
 import { ExistingRulesDrawer } from '../components/ExistingRulesDrawer';
+import { RuleStatementTextarea } from '../components/RuleStatementTextarea';
 import zhTWCopy from '../content/zh-TW.json';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSession } from '../context/SessionContext';
@@ -113,6 +114,7 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
   const linkSuggestions = useMemo(() => suggestRuleLinks(comparedStatement, ruleTargets), [comparedStatement, ruleTargets]);
   const trimmedStatement = statement.trim();
   const links = linkEdits ?? rebaseRuleLinks(rule.statement, trimmedStatement, rule.ruleLinks ?? []);
+  const statementStart = statement.length - statement.trimStart().length;
   const suggestions = comparedStatement === trimmedStatement ? linkSuggestions : [];
   const [commonMistake, setCommonMistake] = useState(rule.commonMistake ?? '');
   const [details, setDetails] = useState(rule.details ?? '');
@@ -217,7 +219,9 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
             關聯規則 <b aria-hidden="true">{links.length || '?'}</b>
           </button>}
         </div>
-        <textarea id={statementId} rows={3} value={statement} onBlur={(event) => setComparedStatement(event.currentTarget.value.trim())} onChange={(event) => {
+        <RuleStatementTextarea id={statementId} rows={3} value={statement}
+          links={links.map(link => ({ ...link, start: link.start + statementStart }))}
+          onBlur={(event) => setComparedStatement(event.currentTarget.value.trim())} onChange={(event) => {
           const next = event.target.value;
           setStatement(next);
           setLinkEdits(current => current && rebaseRuleLinks(trimmedStatement, next.trim(), current));

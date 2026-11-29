@@ -45,6 +45,8 @@ for (const mobile of [true, false]) {
       const details = page.getByRole('textbox', { name: '補充說明' });
       await activate(details);
       await expect(action).toContainText('?');
+      const inlinePreview = page.locator('.rule-statement-preview');
+      await expect(inlinePreview).toHaveCount(0);
       const actionBox = (await action.boundingBox())!;
       const numberRail = (await page.locator('.rule-input-rail').boundingBox())!;
       const label = (await action.locator('span').boundingBox())!;
@@ -74,6 +76,9 @@ for (const mobile of [true, false]) {
       await activate(drawer.getByRole('button', { name: '關閉', exact: true }));
       await expect(page.locator('.existing-rules-layer')).toHaveCount(0);
       await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 1 條');
+      await expect(inlinePreview.locator('span')).toHaveText('Town Hall');
+      await expect(inlinePreview.locator('span')).toHaveCSS('text-decoration-style', 'wavy');
+      await expect(field).toHaveValue(source);
       if (!mobile) {
         await activate(page.getByRole('button', { name: '＋新增一條規則' }));
         await expect(page.getByRole('button', { name: source, exact: true })).toBeVisible();
@@ -90,6 +95,7 @@ for (const mobile of [true, false]) {
       await expect(page.getByRole('status', { name: '草稿儲存狀態' })).toContainText('草稿已儲存於');
       await page.reload();
       await expect(field).toHaveValue(source);
+      await expect(inlinePreview.locator('span')).toHaveText('Town Hall');
       await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 1 條');
 
       const foreign = await createGame(page);
@@ -166,6 +172,17 @@ test.describe('mobile record editor', () => {
     await expect(sailingWord).toHaveAccessibleName('2 航海許可，已建立連結');
     await drawer.getByRole('button', { name: '關閉', exact: true }).tap();
     await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 2 條');
+    const field = page.getByRole('textbox', { name: '正確規則 *' });
+    await expect(page.locator('.rule-statement-preview span')).toHaveText(['Town Hall', '航海許可']);
+    await field.tap();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText('\n續寫規則測試。'.repeat(10));
+    await expect.poll(() => field.evaluate(element => {
+      const field = element as HTMLTextAreaElement;
+      const preview = field.parentElement!.querySelector<HTMLElement>('.rule-statement-preview-text')!;
+      return field.scrollTop > 0 && new DOMMatrix(getComputedStyle(preview).transform).f === -field.scrollTop;
+    })).toBe(true);
+    await expect(page.locator('.rule-statement-preview span')).toHaveText(['Town Hall', '航海許可']);
   });
 
   test('keeps the rule preview fixed while candidates scroll and gives long rule text its own scroll', { tag: '@ui' }, async ({ page }) => {
