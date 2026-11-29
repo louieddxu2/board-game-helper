@@ -244,7 +244,7 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
       <div className="modal-actions">{(canEdit || canWithdraw) ? <button type="button" className="danger-link" onClick={() => void hide()}>{canEdit ? '隱藏' : '撤回投稿'}</button> : <span />}<div><button type="button" className="button secondary" onClick={onClose}>取消</button>{canUserReviewRule(rule, user) && <button type="button" className="button secondary" disabled={saving} onClick={() => void review()}>審核</button>}<button type="button" className="button primary" disabled={!statement.trim() || saving} onClick={() => void save()}>{saving ? '儲存中…' : '儲存修改'}</button></div></div>
     </div>
   </div>
-  <ExistingRulesDrawer open={linkDrawerOpen} gameName={game.displayName} rules={ruleTargets} opener={linkOpener}
+  <ExistingRulesDrawer open={linkDrawerOpen} gameId={game.id} gameName={game.displayName} rules={ruleTargets} opener={linkOpener}
     linkDraft={{ id: rule.id, statement: trimmedStatement, links, suggestions: includeEstablishedRuleLinks(suggestions, links),
       onToggle: link => setLinkEdits(current => toggleRuleLink(trimmedStatement, current ?? links, link, ruleTargets.some(target => target.id === link.targetRuleId))) }}
     onClose={() => setLinkDrawerOpen(false)} />

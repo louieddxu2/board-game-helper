@@ -109,6 +109,28 @@ test('reopening a folded question shows its fields again', async () => {
   expect(screen.getByRole('button', { name: '新增不確定的問題' })).toBeInTheDocument();
 });
 
+test('a checked row requires a question, while a search-prefilled expansion alone can be skipped', async () => {
+  const user = userEvent.setup();
+  const expansion = { ...bean, matchedVariantName: '柏林咖啡館擴充' };
+  mocks.suggestions.mockReturnValue([expansion]);
+  mocks.create.mockResolvedValue({ uncertainRules: [{}], gameSlug: bean.slug, gameCreated: false });
+  renderPage('/add');
+  await user.click(screen.getByRole('button', { name: expansion.matchedVariantName }));
+  const checked = screen.getByRole('checkbox', { name: '已查過BGG無答案' });
+  await user.click(checked);
+  await user.click(screen.getByRole('button', { name: /^儲存$/u }));
+  expect(screen.getByRole('alert')).toHaveTextContent('第 1 題還沒填問題');
+  expect(screen.getByLabelText(/不確定的問題/)).toHaveFocus();
+  expect(mocks.create).not.toHaveBeenCalled();
+  await user.click(checked);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: '＋新增一題' }));
+  await user.keyboard('第二題');
+  await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
+  expect(mocks.create).toHaveBeenCalledWith({ gameId: bean.id }, [expect.objectContaining({ question: '第二題' })]);
+});
+
 test('the add button disappears at 20 questions and returns when a row is removed', async () => {
   renderPage('/add?game=seize-the-bean');
   await screen.findByDisplayValue('柏林咖啡館');

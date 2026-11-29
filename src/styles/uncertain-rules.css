@@ -27,3 +27,4 @@
 .uncertain-rule-editor .uncertain-rule-fields.rule-input-fields > .rule-category-input legend,
 .uncertain-rule-editor .uncertain-rule-fields.rule-input-fields > .player-count-input legend { padding-left: 0; }
 .uncertain-entry-fields { display: grid; gap: 4px; min-width: 0; }
+.uncertain-question-error { margin: 0; }

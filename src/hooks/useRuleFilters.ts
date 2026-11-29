@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
-import { readRuleFilterParams, type RuleFilterPatch, type RuleFilterView, writeRuleFilterParams } from '../lib/ruleFilterParams';
+import { readRuleFilterParams, type RuleFilterPatch, writeRuleFilterParams } from '../lib/ruleFilterParams';
 import type { RuleCard, TagSummary } from '../shared/types';
 import { useRuleFilterModel } from './useRuleFilterModel';
 
@@ -25,19 +25,6 @@ export const useRuleFilters = (rules: RuleCard[], classificationTags: TagSummary
     const search = writeRuleFilterParams(params, patch).toString();
     // Keep the hash so a shared rule target stays in the link and the page does not scroll.
     navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true, state: location.state });
-  };
-  return useRuleFilterModel(rules, classificationTags, view, ruleQuery, applyPatch);
-};
-
-const EMPTY_VIEW: RuleFilterView = { category: 'all', tags: [], playerCounts: [], editions: [] };
-
-/** The same filters held in component state, for views that must not change the page URL. */
-export const useLocalRuleFilters = (rules: RuleCard[], classificationTags: TagSummary[]) => {
-  const [view, setView] = useState(EMPTY_VIEW);
-  const [ruleQuery, setRuleQuery] = useState('');
-  const applyPatch = ({ query, ...patch }: RuleFilterPatch) => {
-    if (query !== undefined) setRuleQuery(query);
-    setView((current) => ({ ...current, ...patch }));
   };
   return useRuleFilterModel(rules, classificationTags, view, ruleQuery, applyPatch);
 };

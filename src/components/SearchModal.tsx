@@ -70,6 +70,7 @@ export const SearchModal = ({ open, onClose }: Props) => {
   }, [open]);
   if (!open)
     return null;
+  const shortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl+K';
   const style = viewportHeight ? {
     '--search-modal-viewport-height': `${viewportHeight}px`,
     '--search-modal-viewport-top': `${viewportTop}px`,
@@ -112,7 +113,7 @@ export const SearchModal = ({ open, onClose }: Props) => {
         first.focus();
       }
     }}>
-      <div className="search-modal-heading"><h2 id="search-modal-title">搜尋遊戲 <span className="search-modal-shortcut">⌘K</span></h2><button type="button" onClick={onClose} aria-label="關閉搜尋">×</button></div>
+      <div className="search-modal-heading"><h2 id="search-modal-title">搜尋遊戲 <span className="search-modal-shortcut">{shortcut}</span></h2><button type="button" onClick={onClose} aria-label="關閉搜尋">×</button></div>
       <GameSearch
         value={searchValue} onChange={setSearchValue} allowCreate clearable inlineResults emptyResults={recents} includeGamesWithoutPublishedRules={uncertain}
         createLabel={uncertain ? (name) => `＋ 記下「${name}」的不確定規則` : undefined}

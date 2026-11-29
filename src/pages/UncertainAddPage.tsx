@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { GameSearch } from '../components/GameSearch';
 import { EMPTY_UNCERTAIN_RULE_DRAFT, UncertainRuleFields, uncertainRuleInput, type UncertainRuleDraft } from '../components/UncertainRuleFields';
@@ -23,6 +23,10 @@ const clearAutomaticEdition = (entry: UncertainEntry): UncertainEntry => {
   return { ...entry, automaticEdition: undefined, draft: { ...draft, editionNotes: draft.editionNotes.filter((name) => name !== selected) } };
 };
 
+const isIncomplete = ({ draft, checked, automaticEdition }: UncertainEntry) => !draft.question.trim()
+  && Boolean(draft.tableRuling.trim() || draft.details.trim() || draft.categories.length || draft.playerCounts.length
+    || draft.editionNotes.some(name => name !== automaticEdition) || checked);
+
 /** 記錄不確定的規則: the uncertain mode's record page, laid out like the page for a wrong rule. */
 export const UncertainAddPage = () => {
   usePageTitle(sitePageTitle('記錄不確定的規則'));
@@ -38,6 +42,8 @@ export const UncertainAddPage = () => {
   const [activeId, setActiveId] = useState(() => entries[0].id);
   // Only an entry the admin just opened or added takes focus; the page itself opens without a keyboard.
   const [focusId, setFocusId] = useState<string>();
+  const [invalidId, setInvalidId] = useState<string>();
+  const questionRef = useRef<HTMLTextAreaElement>(null);
   const [saving, setSaving] = useState(false);
 
   const selectGame = (selected: GameSummary) => {
@@ -76,10 +82,14 @@ export const UncertainAddPage = () => {
   const editionOptions = useMemo(() => collectEditionOptions(detail?.rules ?? []), [detail]);
 
   const validEntries = entries.filter((entry) => entry.draft.question.trim());
-  const setEntry = (id: string, patch: Partial<UncertainEntry>) => setEntries((current) => current.map((entry) => entry.id === id ? { ...entry, ...patch } : entry));
+  const incompleteEntry = entries.find(isIncomplete);
+  const setEntry = (entry: UncertainEntry, patch: Partial<UncertainEntry>) => {
+    if (invalidId === entry.id && !isIncomplete({ ...entry, ...patch })) setInvalidId(undefined);
+    setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, ...patch } : item));
+  };
   const updateDraft = (entry: UncertainEntry, draft: UncertainRuleDraft) => {
     const automaticEdition = entry.automaticEdition ? findEditionOption(draft.editionNotes, entry.automaticEdition) : undefined;
-    setEntry(entry.id, { draft, automaticEdition });
+    setEntry(entry, { draft, automaticEdition });
   };
   const open = (id: string) => { setActiveId(id); setFocusId(id); };
   const addEntry = () => {
@@ -91,12 +101,20 @@ export const UncertainAddPage = () => {
     const remaining = entries.filter((entry) => entry.id !== id);
     const next = remaining.length ? remaining : [blankEntry()];
     setEntries(next);
+    if (invalidId === id) setInvalidId(undefined);
     if (activeId === id) setActiveId(next[0].id);
   };
 
   const save = async () => {
     const typed = gameQuery.trim();
-    if (!validEntries.length || (!game && !typed)) return;
+    if (saving || (!game && !typed)) return;
+    if (incompleteEntry) {
+      setInvalidId(incompleteEntry.id);
+      if (activeId === incompleteEntry.id) questionRef.current?.focus();
+      else open(incompleteEntry.id);
+      return;
+    }
+    if (!validEntries.length) return;
     let target = game;
     if (!target) {
       // A typed catalog name selects that game; only a name the catalog lacks creates a new game.
@@ -133,8 +151,9 @@ export const UncertainAddPage = () => {
       {entries.map((entry, index) => <div className={`rule-input ${entry.id === activeId ? 'active' : 'collapsed'}`} key={entry.id}>
         <span className="rule-number">{index + 1}</span>
         {entry.id === activeId ? <div className="uncertain-entry-fields">
-          <UncertainRuleFields value={entry.draft} onChange={(draft) => updateDraft(entry, draft)} editionOptions={editionOptions} variants={detail?.variants ?? []} autoFocus={entry.id === focusId} />
-          <label className="checkbox-row"><input type="checkbox" checked={entry.checked} onChange={(event) => setEntry(entry.id, { checked: event.target.checked })} />已查過BGG無答案</label>
+          <UncertainRuleFields value={entry.draft} onChange={(draft) => updateDraft(entry, draft)} editionOptions={editionOptions} variants={detail?.variants ?? []}
+            autoFocus={entry.id === focusId} questionRef={questionRef} questionError={entry.id === invalidId ? `第 ${index + 1} 題還沒填問題` : undefined} />
+          <label className="checkbox-row"><input type="checkbox" checked={entry.checked} onChange={(event) => setEntry(entry, { checked: event.target.checked })} />已查過BGG無答案</label>
         </div> : <button type="button" className="rule-input-summary" onClick={() => open(entry.id)}>{entry.draft.question.trim() || '新增不確定的問題'}</button>}
         <button type="button" className="remove-button" onClick={() => removeEntry(entry.id)} aria-label={`移除第 ${index + 1} 題`}>×</button>
       </div>)}
@@ -143,7 +162,9 @@ export const UncertainAddPage = () => {
     <div className="sticky-submit">
       <button type="button" className="button secondary mobile-cancel-btn" onClick={() => navigate(-1)}>取消</button>
       <p className="submit-info-text">只有管理員看得到不確定的規則。</p>
-      <button className="button primary save-button" type="button" disabled={saving || !validEntries.length || (!game && !gameQuery.trim())} onClick={() => void save()}>{saving ? '儲存中…' : `儲存 ${validEntries.length} 題`}</button>
+      <button className="button primary save-button" type="button" disabled={saving || (!validEntries.length && !incompleteEntry) || (!game && !gameQuery.trim())} onClick={() => void save()}>
+        {saving ? '儲存中…' : validEntries.length ? `儲存 ${validEntries.length} 題` : '儲存'}
+      </button>
     </div>
   </section>;
 };

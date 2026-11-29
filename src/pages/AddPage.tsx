@@ -520,7 +520,7 @@ export const AddPage = () => {
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     <p className="submission-privacy-note">投稿會公開；帳號資料處理請見 <Link to="/privacy">隱私與資料說明</Link>。</p>
-    <ExistingRulesDrawer open={existingRulesOpen && (shownExistingRules.length > 0 || Boolean(linkDraft))} gameName={game?.displayName ?? ''} rules={shownExistingRules}
+    <ExistingRulesDrawer open={existingRulesOpen && (shownExistingRules.length > 0 || Boolean(linkDraft))} gameId={selectedGameId} gameName={game?.displayName ?? ''} rules={shownExistingRules}
       drafts={draftsForComparison} linkDraft={linkDraft} onClose={() => setExistingRulesOpen(false)} />
     <div className="sticky-submit"><button type="button" className="button secondary mobile-cancel-btn" onClick={() => void handleCancel()}>取消</button><p className={`submit-info-text draft-status-${draftStorage.status}`} role="status" aria-label="草稿儲存狀態">{draftStorage.status === 'error' ? <>草稿儲存失敗，最新內容尚未保留。<button type="button" className="text-action" onClick={() => void draftStorage.saveNow()}>重試儲存</button></> : draftStorage.status === 'saving' ? '草稿儲存中…' : `草稿已儲存於 ${new Date(draftStorage.savedAt!).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}`}</p><button className="button primary save-button" type="button" disabled={(!game && !gameQuery.trim()) || validRules.length === 0 || saving || ruleEntryLocked} onClick={() => void requestSubmit()}>{saving ? '送出中…' : `送出 ${validRules.length} 條規則`}</button></div>
   </section>;

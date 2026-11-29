@@ -1,20 +1,15 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { useLocalRuleFilters } from '../hooks/useRuleFilters';
-import { closestDraft, type DraftRule } from '../lib/ruleSimilarity';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import type { DraftRule } from '../lib/ruleSimilarity';
 import type { RuleCard } from '../shared/types';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
-import { TagFilterRow } from './FilterRows';
+import { ExistingRulesComparison } from './ExistingRulesComparison';
 import { useDialogScrollLock } from './useDialogScrollLock';
 import { RuleLinkDrawerContent, type RuleLinkDraft } from './RuleLinkDrawerContent';
 
-const NO_CLASSIFICATION_TAGS: never[] = [];
-const NO_RULES: RuleCard[] = [];
 const NO_DRAFTS: DraftRule[] = [];
 /** A rightward swipe this far, and more sideways than up or down, closes the drawer. */
 const SWIPE_CLOSE_DISTANCE = 60;
 const SWIPE_SLOP = 8;
-/** Below this many rules the tag row is enough; a search box would only take room. */
-const SEARCH_FROM = 9;
 
 const clearDrag = (layer: HTMLElement, closing = false) => {
   delete layer.dataset.dragging;
@@ -24,8 +19,9 @@ const clearDrag = (layer: HTMLElement, closing = false) => {
 };
 
 /** Shows the selected game's loaded rules for comparison or linking. */
-export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS, linkDraft, opener, onClose }: {
+export const ExistingRulesDrawer = ({ open, gameId, gameName, rules, drafts = NO_DRAFTS, linkDraft, opener, onClose }: {
   open: boolean;
+  gameId: string | undefined;
   gameName: string;
   rules: RuleCard[];
   drafts?: DraftRule[];
@@ -43,8 +39,10 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS,
   const swipe = useRef<{ pointerId: number; x: number; y: number; width: number; offset: number | null } | undefined>(undefined);
   const suppressSwipeClick = useRef(false);
   const [present, setPresent] = useState(open);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const filters = useLocalRuleFilters(linkDraft ? NO_RULES : rules, NO_CLASSIFICATION_TAGS);
+  const [session, setSession] = useState({ open, number: 0 });
+  // Keep the content through the exit animation, but start fresh on every opening, even mid-exit.
+  if (session.open !== open) setSession({ open, number: session.number + Number(open) });
+  const contentKey = JSON.stringify([session.number, gameId, linkDraft?.id]);
   useWorkspaceBrowserBack({ active: open, onBack: onClose, lockScroll: false });
   useDialogScrollLock(open || present);
 
@@ -73,8 +71,10 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS,
   useLayoutEffect(() => {
     if (!open) return;
     previousFocus.current = opener?.current ?? (document.activeElement as HTMLElement | null);
-    titleRef.current?.focus({ preventScroll: true });
   }, [open, opener]);
+  useLayoutEffect(() => {
+    if (open) titleRef.current?.focus({ preventScroll: true });
+  }, [open, contentKey]);
   useLayoutEffect(() => {
     // Restore focus to a parent dialog once the closing layer has left the DOM.
     if (open || (opener && present)) return;
@@ -109,15 +109,6 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS,
     window.addEventListener('keydown', closeOnEscape, true);
     return () => window.removeEventListener('keydown', closeOnEscape, true);
   }, [open]);
-
-  // With a draft, every rule is ordered by how much of the draft it covers, closest first, so a
-  // reworded duplicate rises even below the flag; ties and an empty draft keep the importance order.
-  const listed = useMemo(() => {
-    const scored = filters.visibleRules.map((rule, order) => ({
-      rule, order, match: closestDraft({ ...rule, tags: rule.tags.map((tag) => tag.name) }, drafts),
-    }));
-    return scored.sort((left, right) => (right.match?.score ?? -1) - (left.match?.score ?? -1) || left.order - right.order);
-  }, [filters.visibleRules, drafts]);
 
   if (!open && !present) return null;
 
@@ -160,11 +151,10 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS,
     clearDrag(layerRef.current, closing);
     if (closing) onClose();
   };
-  const toggle = (id: string) => setExpanded((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  const heading = <div className="existing-rules-title">
+    <h2 id={titleId} ref={titleRef} tabIndex={-1}>{linkDraft ? '加入關聯規則' : `${gameName}・既有 ${rules.length} 條規則`}</h2>
+    <button type="button" className="existing-rules-close" aria-label="關閉" onClick={onClose}>✕</button>
+  </div>;
   return <div ref={layerRef} className="existing-rules-layer" data-open={open}
     onPointerDownCapture={(event) => { if (event.isPrimary) suppressSwipeClick.current = false; }}
     onClickCapture={(event) => {
@@ -177,29 +167,12 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS,
     <aside ref={drawerRef} className="existing-rules-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} inert={!open}
       onPointerDown={beginSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe} onPointerCancel={endSwipe}
       onLostPointerCapture={(event) => { if (event.target === event.currentTarget) endSwipe(event); }}>
-      <header className="existing-rules-header">
-        <div className="existing-rules-title">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{linkDraft ? '加入關聯規則' : `${gameName}・既有 ${rules.length} 條規則`}</h2>
-          <button type="button" className="existing-rules-close" aria-label="關閉" onClick={onClose}>✕</button>
-        </div>
-        {linkDraft ? <p className="existing-rules-hint">{gameName}</p> : <>
-        <p className="existing-rules-hint">點一下展開完整內容；草稿不會離開這一頁</p>
-        {rules.length >= SEARCH_FROM && <input type="search" className="existing-rules-search" value={filters.ruleQuery}
-          onChange={(event) => filters.setRuleQuery(event.target.value)} placeholder="在既有規則中搜尋…" aria-label="在既有規則中搜尋" />}
-        <TagFilterRow options={filters.tagOptions} hasActiveFilters={filters.hasActiveFilters} onToggle={filters.toggleTag} onClear={filters.clearAllFilters} />
-        </>}
-      </header>
-      {linkDraft ? <RuleLinkDrawerContent key={linkDraft.id} draft={linkDraft} rules={rules} /> : <ul className="existing-rules-list">
-        {listed.length === 0 && <li className="existing-rules-empty">沒有符合條件的規則。</li>}
-        {listed.map(({ rule, match }) => <li key={rule.id}>
-          <button type="button" className="existing-rule" aria-expanded={expanded.has(rule.id)} onClick={() => toggle(rule.id)}>
-            {match?.similar && <span className="existing-rule-similar">可能與第 {match.draftIndex + 1} 條相似</span>}
-            <span className="existing-rule-statement">{rule.statement}</span>
-            {expanded.has(rule.id) && rule.details && <span className="existing-rule-details"><strong>補充說明</strong>　{rule.details}</span>}
-            {rule.tags.length > 0 && <span className="existing-rule-tags">{rule.tags.map((tag) => `#${tag.name}`).join(' ')}</span>}
-          </button>
-        </li>)}
-      </ul>}
+      <Fragment key={contentKey}>
+        {linkDraft ? <>
+          <header className="existing-rules-header">{heading}<p className="existing-rules-hint">{gameName}</p></header>
+          <RuleLinkDrawerContent draft={linkDraft} rules={rules} />
+        </> : <ExistingRulesComparison heading={heading} rules={rules} drafts={drafts} />}
+      </Fragment>
     </aside>
   </div>;
 };
