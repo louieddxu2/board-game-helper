@@ -16,8 +16,8 @@ export interface RuleLinkDraft {
 
 const matchPattern = (text?: string) => text && new RegExp(`(${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'iu');
 
-const Candidate = ({ rule, match, established, disabled, onToggle }: {
-  rule?: RuleCard; match: RuleLinkCandidate; established: boolean; disabled: boolean; onToggle(): void;
+const Candidate = ({ rule, match, established, replacing, disabled, onToggle }: {
+  rule?: RuleCard; match: RuleLinkCandidate; established: boolean; replacing: boolean; disabled: boolean; onToggle(): void;
 }) => {
   const [expanded, setExpanded] = useState(false);
   const pattern = matchPattern(match.match) || undefined;
@@ -29,7 +29,7 @@ const Candidate = ({ rule, match, established, disabled, onToggle }: {
     </button> : <span className="rule-link-candidate-text">這條既有規則目前無法查看。</span>}
     <button type="button" className="rule-link-establish" aria-pressed={established}
       aria-label={established ? '已建立，移除連結' : undefined} disabled={disabled} onClick={onToggle}>
-      {established ? (rule ? '已建立' : '移除') : '建立'}
+      {established ? (rule ? '已建立' : '移除') : replacing ? '改連到這條' : '建立'}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         <path d={established ? 'm5 12 4 4L19 6' : 'm10 13 4-4m-5 7-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m0 6a3 3 0 0 0 4 0l4-4a3 3 0 0 0-4-4l-1 1'} />
       </svg>
@@ -78,7 +78,7 @@ export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; 
             const established = current?.targetRuleId === candidate.ruleId;
             const rule = rules.find(item => item.id === candidate.ruleId);
             if (!rule && !established) return null;
-            return <Candidate key={candidate.ruleId} rule={rule} match={candidate} established={established}
+            return <Candidate key={candidate.ruleId} rule={rule} match={candidate} established={established} replacing={Boolean(current)}
               disabled={!established && !current && draft.links.length >= MAX_RULE_LINKS}
               onToggle={() => draft.onToggle({ start, text, targetRuleId: candidate.ruleId })} />;
           })}</ul>

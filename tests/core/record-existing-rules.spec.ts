@@ -7,7 +7,7 @@ const game: GameDetail = {
   id: 'drawer-game', slug: 'drawer-game', displayName: '聖瑪利亞號', ruleCount: 3, updatedAt: 1, aliases: [],
   rules: [
     { id: 'drawer-rule-1', gameId: 'drawer-game', statement: '起始有的那片Town Hall不算是城市（不算入某些以城市為目標的計分條件）。', status: 'published', importanceCount: 0, tags: [], sourceLinks: [] },
-    { id: 'drawer-rule-2', gameId: 'drawer-game', statement: '大教堂只能蓋在自己城市的旁邊，不能蓋在別人的城市旁。', status: 'published', importanceCount: 2, tags: [], sourceLinks: [] },
+    { id: 'drawer-rule-2', gameId: 'drawer-game', statement: '大教堂只能蓋在自己城市的旁邊，不能蓋在別人的城市旁。', details: '五人局可以蓋在中立城市旁。', status: 'published', importanceCount: 2, tags: [], sourceLinks: [] },
     { id: 'drawer-rule-3', gameId: 'drawer-game', statement: '船隻移動時不能穿越其他玩家的船，但可以停在同一格。', status: 'published', importanceCount: 1, tags: [], sourceLinks: [] },
   ],
 };
@@ -85,7 +85,13 @@ test('opens beside the draft at 85% width, ranks the resembling rule first and e
   await expect(items.first()).toContainText('可能與第 1 條相似');
   await expect(items.nth(1)).toContainText('大教堂');
   const firstHeight = await items.nth(1).evaluate((element) => element.getBoundingClientRect().height);
+  await expect(items.nth(1).getByText('五人局可以蓋在中立城市旁。', { exact: false })).toHaveCount(0);
   await items.nth(1).tap();
+  await expect(items.nth(1)).toContainText('補充說明　五人局可以蓋在中立城市旁。');
+  const statementBox = (await items.nth(1).locator('.existing-rule-statement').boundingBox())!;
+  const noteBox = (await items.nth(1).locator('.existing-rule-details').boundingBox())!;
+  expect(noteBox.y).toBeGreaterThanOrEqual(statementBox.y + statementBox.height);
+  await page.screenshot({ path: test.info().outputPath('comparison-details.png') });
   await expect(items.nth(1)).toHaveAttribute('aria-expanded', 'true');
   expect(await items.nth(1).evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(firstHeight);
   await expect(page).toHaveURL(/\/add\?game=drawer-game$/);

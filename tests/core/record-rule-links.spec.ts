@@ -168,6 +168,15 @@ test.describe('mobile record editor', () => {
       await row.getByRole('button', { name: '建立', exact: true }).tap();
       await expect(row.getByRole('button', { name: '已建立，移除連結' })).toBeVisible();
     }
+    const oldTarget = drawer.getByRole('listitem').filter({ hasText: sailingRules[1] });
+    const newTarget = drawer.getByRole('listitem').filter({ hasText: sailingRules[0] });
+    await newTarget.getByRole('button', { name: '改連到這條', exact: true }).tap();
+    await expect(newTarget.getByRole('button', { name: '已建立，移除連結' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(oldTarget.getByRole('button', { name: '改連到這條', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(drawer.getByRole('button', { name: '已建立，移除連結' })).toHaveCount(2);
+    await expect(newTarget).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath('replaced-link.png') });
+    await expect(drawer.locator('.rule-link-groups')).toHaveJSProperty('scrollWidth', await drawer.locator('.rule-link-groups').evaluate(el => el.clientWidth));
     await expect(townWord).toHaveAccessibleName('1 Town Hall，已建立連結');
     await expect(sailingWord).toHaveAccessibleName('2 航海許可，已建立連結');
     await drawer.getByRole('button', { name: '關閉', exact: true }).tap();

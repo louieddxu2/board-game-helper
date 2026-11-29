@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FavoriteLimitDialog } from '../components/FavoriteLimitDialog';
 import { CompactRuleCard, RuleCard } from '../components/RuleCard';
@@ -7,6 +7,7 @@ import { useSession } from '../context/SessionContext';
 import { useGamePageMeta } from '../hooks/useGamePageMeta';
 import { useSiteMode } from '../hooks/useSiteMode';
 import { useRuleFilters } from '../hooks/useRuleFilters';
+import { useRuleReading } from '../hooks/useRuleReading';
 import { useToast } from '../context/ToastContext';
 import { api, ApiError, supersedeGameRefreshes } from '../lib/api';
 import { writeHomeMode } from '../lib/homeMode';
@@ -45,10 +46,6 @@ export const GamePage = () => {
   const [importantRuleIds, setImportantRuleIds] = useState<string[]>([]);
   const [importanceReady, setImportanceReady] = useState(false);
   const [importanceSaving, setImportanceSaving] = useState<Set<string>>(new Set());
-  const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
-  const handledRuleHash = useRef<string | undefined>(undefined);
-  const autoExpandedRuleId = useRef<string | undefined>(undefined);
-  const skipExpandScroll = useRef(false);
 
   const beginRuleEdit = async (rule: RuleCardType) => {
     const ordinary = Boolean(user && !user.roles.some((role) => role === 'editor' || role === 'admin'));
@@ -92,7 +89,6 @@ export const GamePage = () => {
     }
   }, [game, identifier, location.hash, location.state, navigate]);
   useEffect(() => {
-    setExpandedRuleId(null);
     setEditing(undefined);
     setEditingGame(false);
     setExternalResourcesOpen(false);
@@ -105,37 +101,6 @@ export const GamePage = () => {
     void api.tags(undefined, applyTags).then(applyTags).catch(() => undefined);
     return () => { active = false; };
   }, []);
-  useEffect(() => {
-    if (!location.hash) {
-      handledRuleHash.current = undefined;
-      return;
-    }
-    if (!game || !location.hash.startsWith('#rule-')) return;
-    const hashKey = `${game.id}:${location.hash}`;
-    if (handledRuleHash.current === hashKey) return;
-    try {
-      const ruleId = decodeURIComponent(location.hash.slice('#rule-'.length));
-      // A cached game can arrive before the newly posted rule it links to.
-      if (!game.rules.some((rule) => rule.id === ruleId)) return;
-      handledRuleHash.current = hashKey;
-      setExpandedRuleId(ruleId);
-    } catch {
-      // Ignore malformed external hashes instead of crashing the page.
-    }
-  }, [game, location.hash]);
-  useEffect(() => {
-    if (!expandedRuleId) return;
-    // A rule opened because it is the only filter result is already beside the filters;
-    // scrolling there would move the page while the reader is still typing or tapping filters.
-    if (skipExpandScroll.current) { skipExpandScroll.current = false; return; }
-    const timer = window.setTimeout(() => {
-      const element = document.getElementById(`rule-${expandedRuleId}`);
-      if (!element) return;
-      const isMobile = window.matchMedia('(max-width: 800px)').matches;
-      element.scrollIntoView({ behavior: 'smooth', block: isMobile ? 'center' : 'start' });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [expandedRuleId]);
   useEffect(() => {
     if (!game || !user) return;
     const today = new Date().toISOString().slice(0, 10);
@@ -180,25 +145,7 @@ export const GamePage = () => {
 
   const filters = useRuleFilters(game?.rules ?? NO_RULES, classificationTags);
   const { togglePlayerCounts, toggleEdition, toggleTag, visibleRules } = filters;
-  useEffect(() => {
-    if (expandedRuleId && !visibleRules.some((rule) => rule.id === expandedRuleId)) {
-      setExpandedRuleId(null);
-    }
-  }, [expandedRuleId, visibleRules]);
-  // When filters narrow the list to one rule, open it. Collapsing it keeps it closed until the result changes.
-  const onlyResultId = visibleRules.length === 1 && (game?.rules.length ?? 0) > 1 ? visibleRules[0].id : undefined;
-  useEffect(() => {
-    if (!onlyResultId) { autoExpandedRuleId.current = undefined; return; }
-    if (autoExpandedRuleId.current === onlyResultId) return;
-    autoExpandedRuleId.current = onlyResultId;
-    setExpandedRuleId((current) => {
-      if (current !== onlyResultId) skipExpandScroll.current = true;
-      return onlyResultId;
-    });
-  }, [onlyResultId]);
-  const toggleExpandedRule = (ruleId: string) => {
-    setExpandedRuleId((current) => current === ruleId ? null : ruleId);
-  };
+  const { expandedRuleId, toggleExpandedRule, rememberReading } = useRuleReading(game, visibleRules, identifier);
   const justAdded = (location.state as { justAdded?: number } | null)?.justAdded;
   useEffect(() => {
     if (justAdded) showToast(`已經記下 ${justAdded} 條規則。下次開桌前，它們會在這裡等你。`);
@@ -328,6 +275,7 @@ export const GamePage = () => {
           showGameContext={false}
           ruleLinkHref={(targetRuleId) => game.rules.some(target => target.id === targetRuleId && target.status === 'published')
             ? `/games/${encodeURIComponent(game.slug)}#rule-${encodeURIComponent(targetRuleId)}` : undefined}
+          onRuleLinkNavigate={rememberReading}
           onToggleExpanded={toggleExpanded}
           onTagClick={toggleTag}
           onPlayerCountsClick={togglePlayerCounts}

@@ -8,12 +8,13 @@ import { markRuleMatches } from './CompactRuleSearch';
 
 type TextToggleProps = React.HTMLAttributes<HTMLParagraphElement>;
 
-export const RuleCardBody = ({ rule, searchPattern, previewLines, toggleProps = {}, ruleLinkHref, onCollapse }: {
+export const RuleCardBody = ({ rule, searchPattern, previewLines, toggleProps = {}, ruleLinkHref, onRuleLinkNavigate, onCollapse }: {
   rule: RuleCard;
   searchPattern?: RegExp;
   previewLines?: number;
   toggleProps?: TextToggleProps;
   ruleLinkHref?: (targetRuleId: string) => string | undefined;
+  onRuleLinkNavigate?: () => void;
   onCollapse?: () => void;
 }) => {
   const { bodyRef, truncated } = useRulePreview(previewLines, JSON.stringify([rule.statement, rule.commonMistake, rule.details]));
@@ -28,7 +29,10 @@ export const RuleCardBody = ({ rule, searchPattern, previewLines, toggleProps = 
     const before = rule.statement.slice(cursor, start);
     cursor = start + text.length;
     return <Fragment key={start}>{markRuleMatches(before, searchPattern)}<Link className="rule-statement-link" to={href}
-      onClick={event => event.stopPropagation()}>{markRuleMatches(text, searchPattern)}</Link></Fragment>;
+      onClick={event => {
+        event.stopPropagation();
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onRuleLinkNavigate?.();
+      }}>{markRuleMatches(text, searchPattern)}</Link></Fragment>;
   })}{markRuleMatches(rule.statement.slice(cursor), searchPattern)}</> : markRuleMatches(rule.statement, searchPattern);
   const content = <>
     <div className="rule-statement-section">

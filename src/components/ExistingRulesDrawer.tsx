@@ -195,6 +195,7 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS,
           <button type="button" className="existing-rule" aria-expanded={expanded.has(rule.id)} onClick={() => toggle(rule.id)}>
             {match?.similar && <span className="existing-rule-similar">可能與第 {match.draftIndex + 1} 條相似</span>}
             <span className="existing-rule-statement">{rule.statement}</span>
+            {expanded.has(rule.id) && rule.details && <span className="existing-rule-details"><strong>補充說明</strong>　{rule.details}</span>}
             {rule.tags.length > 0 && <span className="existing-rule-tags">{rule.tags.map((tag) => `#${tag.name}`).join(' ')}</span>}
           </button>
         </li>)}
