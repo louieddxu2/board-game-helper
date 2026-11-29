@@ -168,6 +168,56 @@ test.describe('mobile record editor', () => {
     await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 2 條');
   });
 
+  test('keeps the rule preview fixed while candidates scroll and gives long rule text its own scroll', { tag: '@ui' }, async ({ page }) => {
+    await page.setViewportSize({ width: 373, height: 540 });
+    expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+    const game = await createGame(page, [target, 'Town Hall 計分時使用。', 'Town Hall 不能被拆除。',
+      '航海許可在港口取得。', '換發航海許可時記得繳費。', '失去航海許可需要重新申請。']);
+    await page.goto(`/add?game=${encodeURIComponent(game.gameSlug)}`);
+    await expect(page.getByRole('button', { name: '對照既有規則 6' })).toBeVisible();
+    await page.getByRole('textbox', { name: '正確規則 *' }).tap();
+    await page.keyboard.insertText('Town Hall 有特例。航海許可可以延後檢查。\n' + '每回合結束前再次確認牌堆以及棄牌。\n'.repeat(18));
+    await page.getByRole('textbox', { name: '補充說明' }).tap();
+    await page.getByRole('button', { name: /第 1 條的關聯規則/ }).tap();
+    const drawer = page.getByRole('dialog', { name: '加入關聯規則' });
+    await expect(drawer).toBeVisible();
+    await drawer.evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)));
+    const header = drawer.getByRole('heading', { name: '加入關聯規則' });
+    const preview = drawer.getByRole('region', { name: '第 1 條草稿' });
+    const text = preview.locator('p');
+    const groups = drawer.locator('.rule-link-groups');
+    const headerTop = (await header.boundingBox())!.y;
+    const previewTop = (await preview.boundingBox())!.y;
+    const scrollTop = (region: Locator) => region.evaluate(element => element.scrollTop);
+    const touch = await page.context().newCDPSession(page);
+    const swipeUp = async (region: Locator) => {
+      const box = (await region.boundingBox())!;
+      const point = { x: box.x + box.width / 2, y: box.y + box.height - 12 };
+      await region.evaluate(element => {
+        element.addEventListener('scrollend', () => element.setAttribute('data-scroll-ended', ''), { once: true });
+      });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      for (const distance of [35, 70, 100]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, y: point.y - distance }] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(region).toHaveAttribute('data-scroll-ended', '');
+    };
+
+    await swipeUp(groups);
+    await expect.poll(() => scrollTop(groups)).toBeGreaterThan(25);
+    expect(await scrollTop(text)).toBe(0);
+    expect((await header.boundingBox())!.y).toBeCloseTo(headerTop);
+    expect((await preview.boundingBox())!.y).toBeCloseTo(previewTop);
+
+    await preview.getByRole('button', { name: '1 Town Hall' }).tap();
+    await expect.poll(() => scrollTop(groups)).toBe(0);
+    await swipeUp(text);
+    await expect.poll(() => scrollTop(text)).toBeGreaterThan(25);
+    expect(await scrollTop(groups)).toBe(0);
+    expect((await preview.boundingBox())!.y).toBeCloseTo(previewTop);
+  });
+
   test('brings the second expanded rule field below the mobile header and into the upper half', { tag: '@ui' }, async ({ page }) => {
     expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
     const game = await createGame(page);

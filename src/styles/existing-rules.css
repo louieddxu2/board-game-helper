@@ -15,8 +15,10 @@
 .rule-link-edit-action { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; border: 0; background: none; color: var(--green); font-size: 13px; font-weight: 700; cursor: pointer; }
 .rule-link-edit-action b { display: inline-grid; min-width: 16px; height: 16px; padding: 0 3px; place-items: center; border-radius: 9px; background: var(--green); color: var(--white); font-size: 10px; }
 .rule-link-draft-preview, .rule-link-candidate { padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); min-width: 0; }
-.rule-link-draft-preview h3 { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
-.rule-link-draft-preview p { margin: 0; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rule-link-picker { flex: 1; display: flex; flex-direction: column; min-block-size: 0; }
+.rule-link-draft-preview { display: flex; flex-direction: column; max-block-size: min(40%, 14rem); margin: 10px 10px 4px; }
+.rule-link-draft-preview h3 { flex: none; margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.rule-link-draft-preview p { margin: 0; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; }
 .rule-link-term { position: relative; display: inline; min-height: 0; padding: 0 1px; border: 0; border-radius: 4px; background: none; color: var(--green); font: inherit; font-weight: 600; cursor: pointer; }
 .rule-link-term[aria-pressed="true"] { background: var(--cream); }
 .rule-link-term span { text-decoration: underline wavy var(--green) 1px; text-decoration-skip-ink: none; text-underline-offset: 3px; }
@@ -59,7 +61,7 @@ button.rule-link-candidate-text { cursor: pointer; }
 .existing-rules-search { padding: 8px 14px; border-radius: 99px; font-size: 14px; }
 /* The list owns scrolling, so it also declares which gestures stay native. */
 .existing-rules-list { flex: 1; display: grid; align-content: start; gap: 8px; margin: 0; padding: 10px; overflow-y: auto; touch-action: pan-y pinch-zoom; list-style: none; }
-.existing-rules-list.rule-link-picker { gap: 14px; }
+.existing-rules-list.rule-link-groups { min-block-size: 0; gap: 14px; overscroll-behavior-y: contain; }
 .existing-rule { display: grid; gap: 4px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .existing-rule:has(.existing-rule-similar) { border-color: #e3a15b; box-shadow: 0 0 0 2px rgba(233, 180, 76, .22); }
 .existing-rule-statement { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.5; white-space: pre-line; }

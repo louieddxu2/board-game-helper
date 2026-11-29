@@ -56,7 +56,7 @@ export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; 
   };
   let cursor = 0;
   const heading = draft.number === undefined ? '目前規則' : `第 ${draft.number} 條草稿`;
-  return <div ref={pickerRef} className="existing-rules-list rule-link-picker">
+  return <div className="rule-link-picker">
     <section className="rule-link-draft-preview" aria-label={heading}>
       <h3>{heading}</h3>
       <p>{draft.suggestions.map(({ start, text }, index) => {
@@ -69,19 +69,21 @@ export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; 
         </button></Fragment>;
       })}{draft.statement.slice(cursor)}</p>
     </section>
-    {draft.suggestions.map(({ start, text, candidates }, index) => {
-      const current = getLink(start);
-      return <section key={start} className="rule-link-group" data-rule-link-start={start} data-selected={selected?.start === start}>
-        <h3 className="rule-link-picker-heading"><span aria-hidden="true">{index + 1}</span>{text}</h3>
-        <ul className="rule-link-candidates">{candidates.map(candidate => {
-          const established = current?.targetRuleId === candidate.ruleId;
-          const rule = rules.find(item => item.id === candidate.ruleId);
-          if (!rule && !established) return null;
-          return <Candidate key={candidate.ruleId} rule={rule} match={candidate} established={established}
-            disabled={!established && !current && draft.links.length >= MAX_RULE_LINKS}
-            onToggle={() => draft.onToggle({ start, text, targetRuleId: candidate.ruleId })} />;
-        })}</ul>
-      </section>;
-    })}
+    <div ref={pickerRef} className="existing-rules-list rule-link-groups">
+      {draft.suggestions.map(({ start, text, candidates }, index) => {
+        const current = getLink(start);
+        return <section key={start} className="rule-link-group" data-rule-link-start={start} data-selected={selected?.start === start}>
+          <h3 className="rule-link-picker-heading"><span aria-hidden="true">{index + 1}</span>{text}</h3>
+          <ul className="rule-link-candidates">{candidates.map(candidate => {
+            const established = current?.targetRuleId === candidate.ruleId;
+            const rule = rules.find(item => item.id === candidate.ruleId);
+            if (!rule && !established) return null;
+            return <Candidate key={candidate.ruleId} rule={rule} match={candidate} established={established}
+              disabled={!established && !current && draft.links.length >= MAX_RULE_LINKS}
+              onToggle={() => draft.onToggle({ start, text, targetRuleId: candidate.ruleId })} />;
+          })}</ul>
+        </section>;
+      })}
+    </div>
   </div>;
 };
