@@ -12,8 +12,8 @@ import { canEditContributionRule, canRestoreHiddenContributionRule, contribution
 import { isSafeExternalUrl } from '../../src/shared/externalUrl';
 import { ensureRuleGameVariantStatements } from '../data/gameEntities';
 import { DELETED_ACCOUNT_ID } from '../data/accountDeletion';
-import { rebaseRuleLinks } from '../../src/shared/ruleLinks';
-import { parseStoredRuleLinks, publishedRuleLinkTargets, serializeRuleLinks } from '../data/ruleLinks';
+import { locateRuleLinks, rebaseRuleLinks } from '../../src/shared/ruleLinks';
+import { parseStoredRuleLinks, publishedRuleLinkTargets, ruleLinksSchema, serializeRuleLinks } from '../data/ruleLinks';
 
 const rulesRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
@@ -42,6 +42,7 @@ rulesRoutes.get('/api/rules/:id', async (c) => {
 export const rulePatchSchema = z.object({
   baseUpdatedAt: z.number().int().nonnegative().optional(),
   statement: z.string().trim().min(1).max(2000).optional(),
+  ruleLinks: ruleLinksSchema.optional(),
   commonMistake: z.string().trim().max(2000).nullable().optional(),
   details: z.string().trim().max(5000).nullable().optional(),
   flowStage: z.enum(FLOW_STAGES).optional(),
@@ -111,6 +112,17 @@ rulesRoutes.patch('/api/rules/:id', requireUser, async (c) => {
     const quota = await queryContributionQuota(getDatabase(c), user.id);
     if (quota.remainingRules < 1) return c.json({ error: 'PENDING_RULE_LIMIT_REACHED', quota }, 409);
   }
+  const id = c.req.param('id');
+  const previousStatement = String(row.statement);
+  const statement = parsed.data.statement ?? previousStatement;
+  const requestedLinks = parsed.data.ruleLinks;
+  if (requestedLinks !== undefined) {
+    if (locateRuleLinks(statement, requestedLinks).length !== requestedLinks.length) return c.json({ error: 'invalid_rule_links' }, 400);
+    const targets = await publishedRuleLinkTargets(getDatabase(c), String(row.game_id), requestedLinks);
+    if (requestedLinks.some(link => link.targetRuleId === id || !targets.has(link.targetRuleId))) {
+      return c.json({ error: 'invalid_rule_link_target' }, 409);
+    }
+  }
   const existingTags = await getDatabase(c).statement(`SELECT t.name FROM rule_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.rule_id = ? ORDER BY t.name`)
     .bind(c.req.param('id')).all<{ name: string }>();
   const timestamp = Math.max(now(), Number(row.updated_at) + 1);
@@ -134,7 +146,7 @@ rulesRoutes.patch('/api/rules/:id', requireUser, async (c) => {
       ? cleanEditionNotes(parsed.data.editionNote ? [parsed.data.editionNote] : [])
       : currentEditionNotes;
   const updated = {
-    statement: parsed.data.statement ?? row.statement,
+    statement,
     commonMistake: parsed.data.commonMistake === undefined ? row.common_mistake : parsed.data.commonMistake,
     details: parsed.data.details === undefined ? row.details : parsed.data.details,
     flowStage: parsed.data.flowStage ?? row.flow_stage,
@@ -146,8 +158,7 @@ rulesRoutes.patch('/api/rules/:id', requireUser, async (c) => {
     sourceLabel: parsed.data.sourceLabel === undefined ? row.source_label : parsed.data.sourceLabel,
     sourceUrl: parsed.data.sourceUrl === undefined ? row.source_url : (parsed.data.sourceUrl || null),
   };
-  const previousStatement = String(row.statement);
-  const ruleLinks = serializeRuleLinks(rebaseRuleLinks(previousStatement, String(updated.statement), parseStoredRuleLinks(row.rule_links_json, previousStatement)));
+  const ruleLinks = serializeRuleLinks(requestedLinks ?? rebaseRuleLinks(previousStatement, statement, parseStoredRuleLinks(row.rule_links_json, previousStatement)));
 
   const updateRuleStatement = needsReviewAfterEdit
     ? getDatabase(c).statement(`
@@ -216,16 +227,17 @@ rulesRoutes.patch('/api/rules/:id', requireUser, async (c) => {
     WHERE r.id = ?
   `).bind(c.req.param('id')).first<RuleRow & { game_name: string; game_slug: string }>();
   if (!updatedRow) return c.json({ error: 'rule_not_found' }, 404);
-  const [tagMap, nicknameMap] = await Promise.all([
+  const [tagMap, nicknameMap, publishedTargets] = await Promise.all([
     resolveRuleTags(getDatabase(c), [updatedRow]),
     resolvePublicNicknames(getDatabase(c), [updatedRow]),
+    publishedRuleLinkTargets(getDatabase(c), updatedRow.game_id, parseStoredRuleLinks(updatedRow.rule_links_json, updatedRow.statement)),
   ]);
   setNoCache(c);
   return c.json({
     ok: true,
     updatedAt: timestamp,
     reviewStatus: updatedRow.review_status,
-    rule: { ...toRule(updatedRow, tagMap, nicknameMap), gameName: updatedRow.game_name, gameSlug: updatedRow.game_slug },
+    rule: { ...toRule(updatedRow, tagMap, nicknameMap, publishedTargets), gameName: updatedRow.game_name, gameSlug: updatedRow.game_slug },
   });
 });
 

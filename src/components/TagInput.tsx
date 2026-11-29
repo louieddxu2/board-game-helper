@@ -231,7 +231,10 @@ export const TagInput = ({
             else { pendingCompositionEnterRef.current = false; commitQuery(event.currentTarget.value); }
           }
           if (event.key === ',' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); commitQuery(event.currentTarget.value); }
-          if (event.key === 'Escape') setOpen(false);
+          if (event.key === 'Escape') {
+            if (showSuggestions) event.preventDefault();
+            setOpen(false);
+          }
         }}
         onCompositionEnd={(event) => {
           if (!pendingCompositionEnterRef.current) return;

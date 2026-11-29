@@ -7,7 +7,7 @@ import zhTWCopy from '../content/zh-TW.json';
 
 export interface RuleLinkDraft {
   id: string;
-  number: number;
+  number?: number;
   statement: string;
   links: readonly RuleLink[];
   suggestions: readonly RuleLinkSuggestion[];
@@ -55,9 +55,10 @@ export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; 
     }
   };
   let cursor = 0;
+  const heading = draft.number === undefined ? '目前規則' : `第 ${draft.number} 條草稿`;
   return <div ref={pickerRef} className="existing-rules-list rule-link-picker">
-    <section className="rule-link-draft-preview" aria-label={`第 ${draft.number} 條草稿`}>
-      <h3>第 {draft.number} 條草稿</h3>
+    <section className="rule-link-draft-preview" aria-label={heading}>
+      <h3>{heading}</h3>
       <p>{draft.suggestions.map(({ start, text }, index) => {
         const before = draft.statement.slice(cursor, start);
         cursor = start + text.length;

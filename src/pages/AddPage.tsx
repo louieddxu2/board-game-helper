@@ -21,9 +21,9 @@ import { parseRuleDraftImport } from '../lib/ruleDraftImport';
 import { hydrateRuleTags } from '../lib/tagHydration';
 import { hasRuleDraftContent, ruleDraftSummary } from '../lib/ruleDraftSummary';
 import { includeEstablishedRuleLinks, suggestRuleLinks } from '../lib/ruleLinkSuggestions';
-import { locateRuleLinks, MAX_RULE_LINKS, rebaseRuleLinks, type RuleLink } from '../shared/ruleLinks';
+import { locateRuleLinks, rebaseRuleLinks, toggleRuleLink, type RuleLink } from '../shared/ruleLinks';
 import { useRuleDraftAutosave } from './useRuleDraftAutosave';
-import { revealReopenedRecordField, useRecordFieldScroll } from './useRecordFieldScroll';
+import { revealReopenedRecordField, useFormFieldScroll } from './useFormFieldScroll';
 import zhTWCopy from '../content/zh-TW.json';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
 import { uiHistory } from '../workspace/uiHistory';
@@ -83,7 +83,7 @@ export const AddPage = () => {
     setError('');
   };
   useWorkspaceBrowserBack({ active: pasteImportOpen, onBack: closePasteImport });
-  const keepRecordFieldVisible = useRecordFieldScroll();
+  const keepRecordFieldVisible = useFormFieldScroll('page');
   const inputRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   // A new or reopened rule field only exists after the next render; focus it in that commit, still inside the tap.
   const focusRuleAfterRender = useRef<string | null>(null);
@@ -270,23 +270,14 @@ export const AddPage = () => {
     setComparedDrafts(current => current[ruleId]?.statement === statement && current[ruleId].gameId === selectedGameId
       ? current : { ...current, [ruleId]: { statement, gameId: selectedGameId } });
   };
-  const toggleRuleLink = (draftId: string, link: RuleLink) => {
-    setRules(current => current.map(rule => {
-      if (rule.id !== draftId || !rule.statement.startsWith(link.text, link.start)) return rule;
-      const links = locateRuleLinks(rule.statement, rule.ruleLinks);
-      const existing = links.find(entry => entry.start === link.start);
-      const others = links.filter(entry => entry.start !== link.start);
-      if (existing?.targetRuleId === link.targetRuleId) return { ...rule, ruleLinks: others };
-      if (others.length >= MAX_RULE_LINKS || !shownExistingRules.some(target => target.id === link.targetRuleId)) return rule;
-      return { ...rule, ruleLinks: locateRuleLinks(rule.statement, [...others, link]) };
-    }));
-  };
   const selectedLinkDraft = rules.find(rule => rule.id === linkDraftId);
   const drawerLinks = selectedLinkDraft && locateRuleLinks(selectedLinkDraft.statement, selectedLinkDraft.ruleLinks);
   const linkDraft = selectedLinkDraft && drawerLinks ? {
     id: selectedLinkDraft.id, number: rules.indexOf(selectedLinkDraft) + 1, statement: selectedLinkDraft.statement,
     links: drawerLinks, suggestions: includeEstablishedRuleLinks(suggestedLinksFor(selectedLinkDraft), drawerLinks),
-    onToggle: (link: RuleLink) => toggleRuleLink(selectedLinkDraft.id, link),
+    onToggle: (link: RuleLink) => setRules(current => current.map(rule => rule.id !== selectedLinkDraft.id ? rule : {
+      ...rule, ruleLinks: toggleRuleLink(rule.statement, rule.ruleLinks ?? [], link, shownExistingRules.some(target => target.id === link.targetRuleId)),
+    })),
   } : undefined;
   const openExistingRules = (draftId?: string) => {
     setLinkDraftId(draftId);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { useLocalRuleFilters } from '../hooks/useRuleFilters';
 import { closestDraft, type DraftRule } from '../lib/ruleSimilarity';
 import type { RuleCard } from '../shared/types';
@@ -8,6 +8,8 @@ import { useDialogScrollLock } from './useDialogScrollLock';
 import { RuleLinkDrawerContent, type RuleLinkDraft } from './RuleLinkDrawerContent';
 
 const NO_CLASSIFICATION_TAGS: never[] = [];
+const NO_RULES: RuleCard[] = [];
+const NO_DRAFTS: DraftRule[] = [];
 /** A rightward swipe this far, and more sideways than up or down, closes the drawer. */
 const SWIPE_CLOSE_DISTANCE = 60;
 const SWIPE_SLOP = 8;
@@ -21,20 +23,19 @@ const clearDrag = (layer: HTMLElement, closing = false) => {
   layer.style.removeProperty('--existing-rules-progress');
 };
 
-/**
- * Lets a contributor look over the selected game's published rules without leaving the record page,
- * with rules that resemble what they are typing listed first. Uses the rules already loaded with the game.
- */
-export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, linkDraft, onClose }: {
+/** Shows the selected game's loaded rules for comparison or linking. */
+export const ExistingRulesDrawer = ({ open, gameName, rules, drafts = NO_DRAFTS, linkDraft, opener, onClose }: {
   open: boolean;
   gameName: string;
   rules: RuleCard[];
-  drafts: DraftRule[];
+  drafts?: DraftRule[];
   linkDraft?: RuleLinkDraft;
+  opener?: RefObject<HTMLElement | null>;
   onClose(): void;
 }) => {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
@@ -43,7 +44,7 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, linkDraft, 
   const suppressSwipeClick = useRef(false);
   const [present, setPresent] = useState(open);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const filters = useLocalRuleFilters(rules, NO_CLASSIFICATION_TAGS);
+  const filters = useLocalRuleFilters(linkDraft ? NO_RULES : rules, NO_CLASSIFICATION_TAGS);
   useWorkspaceBrowserBack({ active: open, onBack: onClose, lockScroll: false });
   useDialogScrollLock(open || present);
 
@@ -71,10 +72,21 @@ export const ExistingRulesDrawer = ({ open, gameName, rules, drafts, linkDraft, 
   // Focus the drawer within the opening tap, and hand focus back to the opener when it closes.
   useLayoutEffect(() => {
     if (!open) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
+    previousFocus.current = opener?.current ?? (document.activeElement as HTMLElement | null);
     titleRef.current?.focus({ preventScroll: true });
-    return () => previousFocus?.focus({ preventScroll: true });
-  }, [open]);
+  }, [open, opener]);
+  useLayoutEffect(() => {
+    // Restore focus to a parent dialog once the closing layer has left the DOM.
+    if (open || (opener && present)) return;
+    const target = previousFocus.current;
+    previousFocus.current = null;
+    if (!opener) {
+      target?.focus({ preventScroll: true });
+    } else if (target) {
+      const frame = window.requestAnimationFrame(() => target.focus({ preventScroll: true }));
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [open, opener, present]);
   useEffect(() => {
     const panel = drawerRef.current;
     if (!open || !panel) return;

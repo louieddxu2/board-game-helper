@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EditionInput } from '../components/EditionInput';
 import { ExternalLinkGuard } from '../components/ExternalLinkGuard';
 import { PlayerCountInput } from '../components/PlayerCountInput';
 import { RuleCategoryInput } from '../components/RuleCategoryInput';
 import { TagInput } from '../components/TagInput';
+import { ExistingRulesDrawer } from '../components/ExistingRulesDrawer';
 import zhTWCopy from '../content/zh-TW.json';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSession } from '../context/SessionContext';
@@ -12,8 +13,11 @@ import { api, ApiError } from '../lib/api';
 import { collectEditionOptions } from '../lib/editionOptions';
 import { localDb } from '../lib/localDb';
 import { canUserReviewRule } from '../lib/rulePermissions';
+import { includeEstablishedRuleLinks, suggestRuleLinks } from '../lib/ruleLinkSuggestions';
+import { rebaseRuleLinks, toggleRuleLink, type RuleLink } from '../shared/ruleLinks';
 import { GAME_EXTERNAL_RESOURCE_CATEGORIES, type GameDetail, type GameExternalResource, type GameExternalResourceCategory, type RuleCard as RuleCardType, type RuleContributor, type RuleRevision, type TagSelection } from '../shared/types';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
+import { useFormFieldScroll } from './useFormFieldScroll';
 
 const RESOURCE_CATEGORY_LABELS: Record<GameExternalResourceCategory, string> = {
   teaching: '教學',
@@ -98,6 +102,18 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
   const { confirm } = useConfirm();
   const { showToast } = useToast();
   const [statement, setStatement] = useState(rule.statement);
+  const [comparedStatement, setComparedStatement] = useState(rule.statement.trim());
+  const [linkEdits, setLinkEdits] = useState<RuleLink[]>();
+  const [linkDrawerOpen, setLinkDrawerOpen] = useState(false);
+  const statementId = useId();
+  const linkOpener = useRef<HTMLButtonElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const keepFieldVisible = useFormFieldScroll('dialog');
+  const ruleTargets = useMemo(() => game.rules.filter(target => target.id !== rule.id && target.status === 'published'), [game.rules, rule.id]);
+  const linkSuggestions = useMemo(() => suggestRuleLinks(comparedStatement, ruleTargets), [comparedStatement, ruleTargets]);
+  const trimmedStatement = statement.trim();
+  const links = linkEdits ?? rebaseRuleLinks(rule.statement, trimmedStatement, rule.ruleLinks ?? []);
+  const suggestions = comparedStatement === trimmedStatement ? linkSuggestions : [];
   const [commonMistake, setCommonMistake] = useState(rule.commonMistake ?? '');
   const [details, setDetails] = useState(rule.details ?? '');
   const [categories, setCategories] = useState(rule.categories ?? []);
@@ -109,6 +125,23 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
   const [saving, setSaving] = useState(false);
   const [revisions, setRevisions] = useState<RuleRevision[]>();
   const [contributor, setContributor] = useState<RuleContributor | null>();
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const backdrop = backdropRef.current;
+    if (!viewport || !backdrop) return;
+    const update = () => {
+      if (Math.abs(viewport.scale - 1) > 0.01) return;
+      backdrop.style.setProperty('--rule-editor-viewport-top', `${viewport.offsetTop}px`);
+      backdrop.style.setProperty('--rule-editor-viewport-height', `${viewport.height}px`);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
@@ -128,6 +161,7 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
       const response = await api.patchRule(rule.id, {
         ...(rule.updatedAt === undefined ? {} : { baseUpdatedAt: rule.updatedAt }),
         statement, commonMistake: commonMistake || null, details: details || null, categories, playerCounts, editionNotes,
+        ...(linkEdits === undefined ? {} : { ruleLinks: linkEdits }),
         tagIds: tagSelections.flatMap((tag) => tag.id ? [tag.id] : []),
         newTagNames: tagSelections.flatMap((tag) => tag.id ? [] : [tag.name]),
         sourceLabel: sourceLabel || null, sourceUrl: sourceUrl || null,
@@ -139,6 +173,8 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
         ? '待審核額度已用完，無法修改這條規則。'
         : caught instanceof ApiError && caught.code === 'rule_changed_while_editing'
           ? '這條規則在你開始編輯後已有更新，請關閉編輯器後重新載入。'
+          : caught instanceof ApiError && caught.code === 'invalid_rule_link_target'
+            ? '有關聯規則已無法連結。請移除該連結後再儲存。'
           : '規則儲存失敗，請稍後再試。', 'error');
     } finally { setSaving(false); }
   };
@@ -164,13 +200,27 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
         : '審核失敗，請稍後再試。');
     } finally { setSaving(false); }
   };
-  return <div className="modal-backdrop" role="presentation">
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-rule-title">
+  return <>
+  <div ref={backdropRef} className="modal-backdrop rule-editor-backdrop" role="presentation" inert={linkDrawerOpen}>
+    <div className="modal rule-editor-modal" role="dialog" aria-modal="true" aria-labelledby="edit-rule-title" onFocus={keepFieldVisible} onClick={keepFieldVisible}>
       <div className="modal-heading"><h2 id="edit-rule-title">編輯規則</h2><button type="button" aria-label="關閉編輯視窗" onClick={onClose}>×</button></div>
       {isAdmin && contributor !== undefined && <p className="muted rule-contributor">提交者（僅管理員可見）：{contributor
         ? contributor.deleted ? '已刪除帳號' : [contributor.nickname, contributor.maskedEmail].filter(Boolean).join('・')
         : '無紀錄'}</p>}
-      <label>{zhTWCopy.terms.correctRule}<textarea rows={3} value={statement} onChange={(event) => setStatement(event.target.value)} /></label>
+      <div>
+        <div className="rule-edit-statement-heading">
+          <label htmlFor={statementId}>{zhTWCopy.terms.correctRule}</label>
+          {(linkDrawerOpen || links.length > 0 || suggestions.length > 0) && <button ref={linkOpener} type="button" className="rule-link-edit-action" aria-haspopup="dialog"
+            aria-label={`關聯規則，${links.length ? `已建立 ${links.length} 條` : '有候選'}`} onClick={() => setLinkDrawerOpen(true)}>
+            關聯規則 <b aria-hidden="true">{links.length || '?'}</b>
+          </button>}
+        </div>
+        <textarea id={statementId} rows={3} value={statement} onBlur={(event) => setComparedStatement(event.currentTarget.value.trim())} onChange={(event) => {
+          const next = event.target.value;
+          setStatement(next);
+          setLinkEdits(current => current && rebaseRuleLinks(trimmedStatement, next.trim(), current));
+        }} />
+      </div>
       <label>{zhTWCopy.terms.mistakeSituation}<textarea rows={2} value={commonMistake} onChange={(event) => setCommonMistake(event.target.value)} /></label>
       <label>補充說明<textarea rows={3} value={details} onChange={(event) => setDetails(event.target.value)} /></label>
       <TagInput value={tagSelections} onChange={setTagSelections} canCreate={isAdmin} availableTags={game.rules.flatMap((gameRule) => gameRule.tags).filter((tag) => !tag.unresolved)} detectionInput={{ statement, commonMistake, details }} />
@@ -187,7 +237,12 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
       </section>}
       <div className="modal-actions">{(canEdit || canWithdraw) ? <button type="button" className="danger-link" onClick={() => void hide()}>{canEdit ? '隱藏' : '撤回投稿'}</button> : <span />}<div><button type="button" className="button secondary" onClick={onClose}>取消</button>{canUserReviewRule(rule, user) && <button type="button" className="button secondary" disabled={saving} onClick={() => void review()}>審核</button>}<button type="button" className="button primary" disabled={!statement.trim() || saving} onClick={() => void save()}>{saving ? '儲存中…' : '儲存修改'}</button></div></div>
     </div>
-  </div>;
+  </div>
+  <ExistingRulesDrawer open={linkDrawerOpen} gameName={game.displayName} rules={ruleTargets} opener={linkOpener}
+    linkDraft={{ id: rule.id, statement: trimmedStatement, links, suggestions: includeEstablishedRuleLinks(suggestions, links),
+      onToggle: link => setLinkEdits(current => toggleRuleLink(trimmedStatement, current ?? links, link, ruleTargets.some(target => target.id === link.targetRuleId))) }}
+    onClose={() => setLinkDrawerOpen(false)} />
+  </>;
 };
 
 export const GameEditor = ({ game, onClose, onSaved }: { game: GameDetail; onClose(): void; onSaved(): Promise<void> }) => {
