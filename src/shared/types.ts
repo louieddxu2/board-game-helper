@@ -3,7 +3,7 @@ export { ATTRIBUTE_COMPARISON_RESULTS } from './attributeTypes';
 export type { AttributeActivity, AttributeActivitySubject, AttributeCatalogChange, AttributeCatalogChangesPayload, AttributeCatalogPayload, AttributeComparisonResult, AttributeComparisonSummary, AttributeDefinition, AttributeEndpoint, AttributeExtremeExamples, AttributeImportCandidate, AttributeMatrixValue, AttributePole, AttributeProfileEntry, AttributeQuestion, AttributeQuestionPayload, AttributeScoreExample, AttributeScoreSummary, AttributeSubject, AttributeSubjectComponent, AttributeWorkbenchPayload, AttributesPayload } from './attributeTypes';
 
 export type { AccountDeletionSummary, GameCatalogChange, GameCatalogChangesPayload, GameCatalogPayload, GameSummary, GameVariantSummary } from './catalogTypes';
-export { GAME_EXTERNAL_RESOURCE_CATEGORIES } from './contentTypes';
+export { GAME_EXTERNAL_RESOURCE_CATEGORIES, MAX_UNCERTAIN_RULES_PER_RECORD } from './contentTypes';
 
 export type { GameDetail, GameExternalResource, GameExternalResourceCategory, HomeIDPayload, HomePayload, HomeRecentGame, PublicTagCatalogChange, PublicTagCatalogChangesPayload, PublicTagCatalogPayload, RuleCard, RuleContributor, RuleRevision, TagSelection, TagSummary, UncertainGameSummary, UncertainRule } from './contentTypes';
 export { FLOW_STAGES, RULE_CATEGORIES, RULE_CATEGORY_LABELS } from './ruleTypes';

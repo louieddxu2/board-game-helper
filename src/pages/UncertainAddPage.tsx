@@ -6,15 +6,22 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { api } from '../lib/api';
-import { collectEditionOptions } from '../lib/editionOptions';
+import { collectEditionOptions, findEditionOption } from '../lib/editionOptions';
 import { exactGameNameMatch } from '../lib/gameCatalog';
 import { sitePageTitle } from '../lib/gameSeo';
 import { uncertainRulesApi } from '../lib/uncertainRulesApi';
-import type { GameDetail, GameSummary } from '../shared/types';
+import { MAX_UNCERTAIN_RULES_PER_RECORD, type GameDetail, type GameSummary } from '../shared/types';
 
-interface UncertainEntry { id: string; draft: UncertainRuleDraft; checked: boolean }
+interface UncertainEntry { id: string; draft: UncertainRuleDraft; checked: boolean; automaticEdition?: string }
 let entrySequence = 0;
 const blankEntry = (): UncertainEntry => ({ id: `uncertain-entry-${entrySequence += 1}`, draft: EMPTY_UNCERTAIN_RULE_DRAFT, checked: false });
+
+const clearAutomaticEdition = (entry: UncertainEntry): UncertainEntry => {
+  if (!entry.automaticEdition) return entry;
+  const { draft, automaticEdition } = entry;
+  const selected = findEditionOption(draft.editionNotes, automaticEdition);
+  return { ...entry, automaticEdition: undefined, draft: { ...draft, editionNotes: draft.editionNotes.filter((name) => name !== selected) } };
+};
 
 /** 記錄不確定的規則: the uncertain mode's record page, laid out like the page for a wrong rule. */
 export const UncertainAddPage = () => {
@@ -37,8 +44,18 @@ export const UncertainAddPage = () => {
     const { matchedVariantName, ...baseGame } = selected;
     setGame(baseGame);
     setGameQuery(baseGame.displayName);
-    // Searching an expansion selects its base game; keep the expansion as the edition.
-    if (matchedVariantName) setEntries((current) => current.map((entry) => entry.draft.editionNotes.length ? entry : { ...entry, draft: { ...entry.draft, editionNotes: [matchedVariantName] } }));
+    // The search result may supply an edition only for entries without a manual selection.
+    setEntries((current) => current.map((entry) => {
+      const next = clearAutomaticEdition(entry);
+      if (!matchedVariantName || next.draft.editionNotes.length) return next;
+      return { ...next, automaticEdition: matchedVariantName, draft: { ...next.draft, editionNotes: [matchedVariantName] } };
+    }));
+  };
+
+  const reopenGamePicker = () => {
+    setGame(undefined);
+    setEnglishName('');
+    setEntries((current) => current.map(clearAutomaticEdition));
   };
 
   useEffect(() => {
@@ -60,6 +77,10 @@ export const UncertainAddPage = () => {
 
   const validEntries = entries.filter((entry) => entry.draft.question.trim());
   const setEntry = (id: string, patch: Partial<UncertainEntry>) => setEntries((current) => current.map((entry) => entry.id === id ? { ...entry, ...patch } : entry));
+  const updateDraft = (entry: UncertainEntry, draft: UncertainRuleDraft) => {
+    const automaticEdition = entry.automaticEdition ? findEditionOption(draft.editionNotes, entry.automaticEdition) : undefined;
+    setEntry(entry.id, { draft, automaticEdition });
+  };
   const open = (id: string) => { setActiveId(id); setFocusId(id); };
   const addEntry = () => {
     const next = blankEntry();
@@ -101,7 +122,7 @@ export const UncertainAddPage = () => {
     <header className="add-page-heading"><h1>記錄不確定的規則</h1></header>
     <div className={game ? 'record-game-fields two-columns' : 'record-game-fields'}>
       <div className="record-game-name-field">
-        <div className="field-label-row"><span>遊戲名稱 *</span>{game && <button type="button" className="text-action" onClick={() => { setGame(undefined); setEnglishName(''); }}>重新選擇</button>}</div>
+        <div className="field-label-row"><span>遊戲名稱 *</span>{game && <button type="button" className="text-action" onClick={reopenGamePicker}>重新選擇</button>}</div>
         {game ? <input value={game.displayName} readOnly aria-label="遊戲名稱" /> : <GameSearch value={gameQuery} onChange={setGameQuery} onSelect={selectGame} includeGamesWithoutPublishedRules placeholder="搜尋或輸入遊戲名稱" />}
       </div>
       {game ? game.englishName && <label>英文名稱<input value={game.englishName} readOnly /></label>
@@ -112,12 +133,12 @@ export const UncertainAddPage = () => {
       {entries.map((entry, index) => <div className={`rule-input ${entry.id === activeId ? 'active' : 'collapsed'}`} key={entry.id}>
         <span className="rule-number">{index + 1}</span>
         {entry.id === activeId ? <div className="uncertain-entry-fields">
-          <UncertainRuleFields value={entry.draft} onChange={(draft) => setEntry(entry.id, { draft })} editionOptions={editionOptions} variants={detail?.variants ?? []} autoFocus={entry.id === focusId} />
+          <UncertainRuleFields value={entry.draft} onChange={(draft) => updateDraft(entry, draft)} editionOptions={editionOptions} variants={detail?.variants ?? []} autoFocus={entry.id === focusId} />
           <label className="checkbox-row"><input type="checkbox" checked={entry.checked} onChange={(event) => setEntry(entry.id, { checked: event.target.checked })} />已查過BGG無答案</label>
         </div> : <button type="button" className="rule-input-summary" onClick={() => open(entry.id)}>{entry.draft.question.trim() || '新增不確定的問題'}</button>}
         <button type="button" className="remove-button" onClick={() => removeEntry(entry.id)} aria-label={`移除第 ${index + 1} 題`}>×</button>
       </div>)}
-      <button type="button" className="add-row-button" onClick={addEntry}>＋新增一題</button>
+      {entries.length < MAX_UNCERTAIN_RULES_PER_RECORD && <button type="button" className="add-row-button" onClick={addEntry}>＋新增一題</button>}
     </div>
     <div className="sticky-submit">
       <button type="button" className="button secondary mobile-cancel-btn" onClick={() => navigate(-1)}>取消</button>

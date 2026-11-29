@@ -1,17 +1,21 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { GameSummary } from '../shared/types';
 import { UncertainAddPage } from './UncertainAddPage';
 
-const mocks = vi.hoisted(() => ({ game: vi.fn(), searchGames: vi.fn(), create: vi.fn(), confirm: vi.fn(), showToast: vi.fn() }));
+const mocks = vi.hoisted(() => ({ game: vi.fn(), searchGames: vi.fn(), suggestions: vi.fn<() => GameSummary[]>(), create: vi.fn(), confirm: vi.fn(), showToast: vi.fn() }));
 vi.mock('../lib/api', () => ({ api: { game: mocks.game, searchGames: mocks.searchGames } }));
 vi.mock('../lib/uncertainRulesApi', () => ({ uncertainRulesApi: { create: mocks.create } }));
 vi.mock('../context/ConfirmContext', () => ({ useConfirm: () => ({ confirm: mocks.confirm }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
-// The real search reads the catalog; here a plain field stands in for typing a name.
+// The real search reads the catalog; provide the search results that each form test needs.
 vi.mock('../components/GameSearch', () => ({
-  GameSearch: ({ value, onChange }: { value: string; onChange(value: string): void }) => <input aria-label="搜尋遊戲" value={value} onChange={(event) => onChange(event.target.value)} />,
+  GameSearch: ({ value, onChange, onSelect }: { value: string; onChange(value: string): void; onSelect(game: GameSummary): void }) => <>
+    <input aria-label="搜尋遊戲" value={value} onChange={(event) => onChange(event.target.value)} />
+    {mocks.suggestions().map((game) => <button type="button" key={game.id} onClick={() => onSelect(game)}>{game.matchedVariantName ?? game.displayName}</button>)}
+  </>,
 }));
 
 const bean = { id: 'g1', slug: 'seize-the-bean', displayName: '柏林咖啡館', englishName: 'Seize the Bean', aliases: [], ruleCount: 0, updatedAt: 1, rules: [], variants: [] };
@@ -25,6 +29,7 @@ beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   mocks.game.mockResolvedValue({ game: bean });
   mocks.searchGames.mockResolvedValue({ games: [] });
+  mocks.suggestions.mockReturnValue([]);
   mocks.confirm.mockResolvedValue(true);
 });
 afterEach(cleanup);
@@ -102,4 +107,43 @@ test('reopening a folded question shows its fields again', async () => {
   expect(screen.getByLabelText(/不確定的問題/)).toHaveValue('第一題');
   expect(screen.getByLabelText(/不確定的問題/)).toHaveFocus();
   expect(screen.getByRole('button', { name: '新增不確定的問題' })).toBeInTheDocument();
+});
+
+test('the add button disappears at 20 questions and returns when a row is removed', async () => {
+  renderPage('/add?game=seize-the-bean');
+  await screen.findByDisplayValue('柏林咖啡館');
+  for (let count = 1; count < 20; count += 1) {
+    fireEvent.click(screen.getByRole('button', { name: '＋新增一題' }));
+  }
+  expect(screen.getByRole('button', { name: '移除第 20 題' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '＋新增一題' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '移除第 20 題' }));
+  expect(screen.getByRole('button', { name: '＋新增一題' })).toBeEnabled();
+});
+
+test('changing games drops the automatic expansion and keeps a manually added edition', async () => {
+  const user = userEvent.setup();
+  const expansion = { ...bean, matchedVariantName: '柏林咖啡館擴充' };
+  const otherGame = { ...bean, id: 'g2', slug: 'other-game', displayName: '另一款遊戲' };
+  mocks.game.mockImplementation(async (id: string) => ({ game: id === otherGame.id ? otherGame : bean }));
+  mocks.suggestions.mockReturnValue([expansion, otherGame]);
+  mocks.create.mockResolvedValue({ uncertainRules: [{}], gameSlug: otherGame.slug, gameCreated: false });
+  renderPage('/add');
+
+  await user.click(screen.getByRole('button', { name: expansion.matchedVariantName }));
+  expect(screen.getByRole('button', { name: expansion.matchedVariantName })).toHaveAttribute('aria-pressed', 'true');
+  await user.type(screen.getByLabelText(/不確定的問題/), '平手怎麼算？');
+  await user.click(screen.getByRole('button', { name: '＋新增版本／擴充' }));
+  await user.type(screen.getByLabelText('版本／擴充名稱'), '繁中版');
+  await user.click(screen.getByRole('button', { name: '新增' }));
+
+  await user.click(screen.getByRole('button', { name: '重新選擇' }));
+  await user.click(screen.getByRole('button', { name: otherGame.displayName }));
+  expect(screen.getByDisplayValue(otherGame.displayName)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: expansion.matchedVariantName })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '繁中版' })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
+  expect(mocks.create).toHaveBeenCalledWith({ gameId: otherGame.id }, [
+    expect.objectContaining({ question: '平手怎麼算？', editionNotes: ['繁中版'] }),
+  ]);
 });

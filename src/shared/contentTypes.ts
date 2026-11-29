@@ -98,6 +98,8 @@ export const GAME_EXTERNAL_RESOURCE_CATEGORIES = ['teaching', 'help_card', 'faq'
 
 export type GameExternalResourceCategory = (typeof GAME_EXTERNAL_RESOURCE_CATEGORIES)[number];
 
+export const MAX_UNCERTAIN_RULES_PER_RECORD = 20;
+
 /** 不確定的桌遊規則: a rules question with no known answer yet. `checkedAt` null means not looked up yet. */
 export interface UncertainRule {
   id: string;

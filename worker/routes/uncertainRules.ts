@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { RULE_CATEGORIES, type RuleCategory, type UncertainGameSummary, type UncertainRule } from '../../src/shared/types';
+import { MAX_UNCERTAIN_RULES_PER_RECORD, RULE_CATEGORIES, type RuleCategory, type UncertainGameSummary, type UncertainRule } from '../../src/shared/types';
 import { requireRole, type AppVariables } from '../auth';
 import type { RouteEnv } from '../env';
 import { getDatabase } from '../data/database';
@@ -72,7 +72,7 @@ const newRuleSchema = z.object({
 const createSchema = z.object({
   gameId: z.string().min(1).optional(),
   newGame: z.object({ displayName: z.string().trim().min(1).max(120), englishName: z.string().trim().max(120).optional() }).optional(),
-  rules: z.array(newRuleSchema).min(1).max(20),
+  rules: z.array(newRuleSchema).min(1).max(MAX_UNCERTAIN_RULES_PER_RECORD),
 }).refine((value) => Boolean(value.gameId) !== Boolean(value.newGame), 'game_or_new_game');
 // `checked: true` records a fresh lookup (today's date) even when one was already recorded.
 const updateSchema = z.object({
