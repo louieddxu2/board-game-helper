@@ -125,6 +125,7 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
   const [saving, setSaving] = useState(false);
   const [revisions, setRevisions] = useState<RuleRevision[]>();
   const [contributor, setContributor] = useState<RuleContributor | null>();
+  const contributorName = contributor?.deleted ? '已刪除帳號' : contributor?.nickname || contributor?.maskedEmail;
   useEffect(() => {
     const viewport = window.visualViewport;
     const backdrop = backdropRef.current;
@@ -203,10 +204,11 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
   return <>
   <div ref={backdropRef} className="modal-backdrop rule-editor-backdrop" role="presentation" inert={linkDrawerOpen}>
     <div className="modal rule-editor-modal" role="dialog" aria-modal="true" aria-labelledby="edit-rule-title" onFocus={keepFieldVisible} onClick={keepFieldVisible}>
-      <div className="modal-heading"><h2 id="edit-rule-title">編輯規則</h2><button type="button" aria-label="關閉編輯視窗" onClick={onClose}>×</button></div>
-      {isAdmin && contributor !== undefined && <p className="muted rule-contributor">提交者（僅管理員可見）：{contributor
-        ? contributor.deleted ? '已刪除帳號' : [contributor.nickname, contributor.maskedEmail].filter(Boolean).join('・')
-        : '無紀錄'}</p>}
+      <div className="modal-heading">
+        <h2 id="edit-rule-title">編輯規則</h2>
+        {isAdmin && contributorName && <span className="muted rule-contributor" title={contributorName}>提交者 · {contributorName}</span>}
+        <button type="button" aria-label="關閉編輯視窗" onClick={onClose}>×</button>
+      </div>
       <div>
         <div className="rule-edit-statement-heading">
           <label htmlFor={statementId}>{zhTWCopy.terms.correctRule}</label>

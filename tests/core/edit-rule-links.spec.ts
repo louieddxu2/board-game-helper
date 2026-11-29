@@ -90,12 +90,21 @@ test.describe('mobile rule editor', () => {
   test('keeps the link opener beside the caption and scrolls focused fields inside the editor', { tag: '@ui' }, async ({ page }) => {
     expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
     const { gameSlug, ruleIds: [id] } = await submitGame(page, [statement, town]);
+    const nickname = '每週五都會帶好多款桌遊來聚會';
+    await page.route(`**/api/rules/${id}/contributor`, route => route.fulfill({ json: {
+      contributor: { id: 'test-contributor', nickname, maskedEmail: 't***@example.test', deleted: false },
+    } }));
     await page.route('**/api/tags/changes?*', route => route.fulfill({ json: {
       changes: [{ tagId: 'scoring-editor', catalogVersion: 1, deleted: false, tag: { id: 'scoring-editor', slug: 'scoring-editor', name: '計分' } }], throughVersion: 1, hasMore: false,
     } }));
     await page.goto(`/games/${gameSlug}#rule-${id}`);
     await page.locator(`[id="rule-${id}"]`).getByRole('button', { name: '編輯', exact: true }).tap();
     const editor = page.getByRole('dialog', { name: '編輯規則' });
+    const titleRow = editor.locator('.modal-heading');
+    const contributor = titleRow.getByText(`提交者 · ${nickname}`, { exact: true });
+    await expect(contributor).toBeVisible();
+    await expect(titleRow.getByRole('button', { name: '關閉編輯視窗' })).toBeInViewport();
+    await expect(editor.getByText('t***@example.test')).toHaveCount(0);
     const opener = editor.getByRole('button', { name: '關聯規則，有候選' });
     const caption = editor.locator('label', { hasText: /^正確規則$/ });
     const field = editor.getByRole('textbox', { name: '正確規則' });
