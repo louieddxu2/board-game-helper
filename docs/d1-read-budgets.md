@@ -40,8 +40,9 @@ Codex 的本機定期工作在同一聊天回報補登和待核對結果。程�
 
 - 第一次只看七天內建立的公開主遊戲。後續依 `idx_games_updated_at` 掃描自上次成功檢查以來的變更，交疊五分鐘以涵蓋掃描同時寫入的資料。用時間加遊戲 ID 分頁，筆數再多也可跨日消化。已合併、隱藏、非主遊戲及已有 BGG 對應的列會排除。只有候選遊戲會以索引讀取別名。
 - 掃描進度、待查名單與結果存入本機 `.wrangler/bgg-id-maintenance/`。查詢無候選、無法證實對應，或需要人工確認時都沒有 D1 寫入。同一遊戲名稱與別名未變時，已回報的疑義不重複搜尋或提醒。短暫搜尋失敗保留待查，供下次繼續。
-- 每輪查證最多五款。以公開 BGG 主遊戲條目及出版方、代理商或原始規則書等身分證據比對；同名、重製版、擴充及歧義交人工。更新在同一條 SQL 檢查遊戲仍缺 ID、身分欄位未變，且兩個 BGG 對應來源都沒有占用該 ID。只更新 `games.bgg_id`，D1 計數包含原有 trigger 的成本。
-- 只讀預覽使用 `node scripts/bgg-id-maintenance.mjs scan --remote --preview`。排程去掉 `--preview` 保存進度，再把查證結果交給 `node scripts/bgg-id-maintenance.mjs resolve <decisions.json> --remote`。JSON 為陣列，每項有掃描回傳的 `id`（填在 `gameId`）、`check`、`status`、`evidence`。確證時用 `match`，另附數字 `bggId` 和 BGG 主遊戲網址 `source`。需核對時用 `review`，說明疑點和候選網址。Wrangler 或第三方服務故障時，保留未決項目，下次接續。兩個指令都回傳實際 D1 查詢數及讀寫列數。
+- 每輪查證最多五款。以公開 BGG 主遊戲條目及出版方、代理商或原始規則書等身分證據比對；同名、重製版、擴充及歧義交人工。遊戲原名不是英文且英文欄位空白時，查證同一款遊戲的正式英文名。找不到可證實的英文名時仍可補 ID，並回報英文名待核對。已有英文的原名或欄位維持原值。
+- 同一條 SQL 檢查遊戲仍缺 ID、身分欄位未變，且兩個 BGG 對應來源都沒有占用該 ID。英文名適用時與 `games.bgg_id` 一起寫入，並更新該遊戲的時間戳。D1 計數包含原有 trigger 的成本。
+- 只讀預覽使用 `node scripts/bgg-id-maintenance.mjs scan --remote --preview`。排程去掉 `--preview` 保存進度，再把查證結果交給 `node scripts/bgg-id-maintenance.mjs resolve <decisions.json> --remote`。JSON 為陣列，每項有掃描回傳的 `id`（填在 `gameId`）、`check`、`status`、`evidence`。確證時用 `match`，另附數字 `bggId` 和 BGG 主遊戲網址 `source`，可加已查證的 `englishName` 並在 `evidence` 記錄其來源。需核對時用 `review`，說明疑點和候選網址。Wrangler 或第三方服務故障時，保留未決項目，下次接續。兩個指令都回傳實際 D1 查詢數及讀寫列數。
 
 ### 遷移成本驗證
 

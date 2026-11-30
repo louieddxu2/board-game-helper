@@ -65,6 +65,26 @@ test('updates only the ID and leaves normal publication to the existing outbox',
   expect(scan(state, now + 1, query)).toMatchObject({ found: 0, waiting: 0 });
 });
 
+test('fills a verified English title alongside the ID without replacing existing or equivalent names', () => {
+  add('localized', { title: '羊駝山谷' });
+  add('english', { title: 'Night at the zoo' });
+  add('translated', { title: '復土誓約' });
+  db.prepare('UPDATE games SET english_name = ? WHERE id = ?').run('Covenant', 'translated');
+  const { games } = scan(state, now, query);
+  const titles = { localized: 'Llamaland', english: 'Night at the Zoo', translated: 'Another title' };
+  const changes = resolve(state, games.map((game, index) => ({
+    ...decision(game, 9_900_040 + index), englishName: titles[game.id],
+  })), query);
+  expect(changes.find(({ gameId }) => gameId === 'localized')).toMatchObject({ status: 'filled', englishName: 'Llamaland' });
+  const names = db.prepare("SELECT id, display_name, english_name FROM games WHERE id IN ('localized', 'english', 'translated') ORDER BY id").all();
+  expect(names).toEqual([
+    { id: 'english', display_name: 'Night at the zoo', english_name: null },
+    { id: 'localized', display_name: '羊駝山谷', english_name: 'Llamaland' },
+    { id: 'translated', display_name: '復土誓約', english_name: 'Covenant' },
+  ]);
+  expect(sqlLog.filter(sql => /UPDATE games AS g/u.test(sql))).toHaveLength(3);
+});
+
 test('reports external ownership conflicts and keeps renamed games from using stale decisions', () => {
   const bggId = 9_900_031;
   add('conflicted');

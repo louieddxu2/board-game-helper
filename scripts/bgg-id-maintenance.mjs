@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { normalizeName } from '../src/shared/nameNormalization.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const queueDirectory = path.join(root, '.wrangler', 'bgg-id-maintenance');
@@ -47,22 +48,30 @@ const ownerSql = (id) => `
   SELECT e.game_id FROM game_external_ids e WHERE e.source = 'bgg' AND e.external_id = '${id}'
 `;
 
-export const fillSql = (game, value) => {
+const nameToFill = (game, verifiedName) => {
+  if (game.english_name?.trim() || verifiedName == null) return undefined;
+  const name = verifiedName.trim();
+  return normalizeName(game.display_name) !== normalizeName(name) ? name : undefined;
+};
+
+export const fillSql = (game, value, englishName, now = Date.now()) => {
   const id = integer(value);
   if (!id) throw new Error('Expected a positive BGG ID');
+  const name = nameToFill(game, englishName);
+  const nameUpdate = name ? `, english_name = ${literal(name)}, updated_at = MAX(updated_at, ${integer(now)})` : '';
   return `
-    UPDATE games AS g SET bgg_id = ${id}
+    UPDATE games AS g SET bgg_id = ${id}${nameUpdate}
     WHERE g.id = ${literal(game.id)} AND ${missingBggSql}
       AND g.slug = ${literal(game.slug)}
       AND g.display_name = ${literal(game.display_name)} AND g.english_name IS ${literal(game.english_name)}
       AND ${aliasesSql} = ${literal(game.aliases)}
       AND NOT EXISTS (${ownerSql(id)})
-    RETURNING id
+    RETURNING id, english_name
   `;
 };
 
 const checkSkippedSql = (game, id) => `
-  SELECT g.bgg_id, (${ownerSql(id)} LIMIT 1) AS owner
+  SELECT g.bgg_id, g.english_name, (${ownerSql(id)} LIMIT 1) AS owner
   FROM games g WHERE g.id = ${literal(game.id)}
 `;
 
@@ -110,7 +119,7 @@ const validateDecisions = (state, decisions) => {
   if (!Array.isArray(decisions) || decisions.length > reviewBatchSize) throw new Error('Expected a batch of up to five decisions');
   const games = new Set();
   const ids = new Set();
-  for (const { gameId, check: expected, status, bggId, source, evidence } of decisions) {
+  for (const { gameId, check: expected, status, bggId, source, evidence, englishName } of decisions) {
     if (typeof gameId !== 'string' || !Object.hasOwn(state.queue, gameId) || state.queue[gameId].outcome || games.has(gameId)
       || expected !== check(state.queue[gameId].game)
       || typeof evidence !== 'string' || !evidence.trim()) throw new Error('Expected a pending game and nonempty evidence');
@@ -119,24 +128,30 @@ const validateDecisions = (state, decisions) => {
     if (status !== 'match' || !Number.isSafeInteger(bggId) || bggId <= 0 || ids.has(bggId) || !isBggPage(source, bggId)) {
       throw new Error('Expected a unique positive BGG ID and its official base-game URL');
     }
+    if (englishName !== undefined && (typeof englishName !== 'string' || englishName.trim().length > 120
+      || !/\p{Script=Latin}/u.test(englishName) || /\p{C}/u.test(englishName))) {
+      throw new Error('Expected a verified English title of up to 120 characters');
+    }
     ids.add(bggId);
   }
 };
 
 export const resolve = (state, decisions, query) => {
   validateDecisions(state, decisions);
-  return decisions.map(({ gameId, status, bggId, source, evidence }) => {
+  return decisions.map(({ gameId, status, bggId, source, evidence, englishName }) => {
     const entry = state.queue[gameId];
     const game = entry.game;
     let outcome = { status, evidence };
     if (status === 'match') {
-      const [updated] = query(fillSql(game, bggId));
+      const name = nameToFill(game, englishName);
+      const [updated] = query(fillSql(game, bggId, name));
       if (updated) {
-        outcome = { status: 'filled', bggId, source, evidence };
+        outcome = { status: 'filled', bggId, source, evidence, ...(name && { englishName: name }) };
       } else {
         const [current] = query(checkSkippedSql(game, bggId));
         if (current?.bgg_id === bggId) {
-          outcome = { status: 'already-filled', bggId, source, evidence };
+          outcome = { status: 'already-filled', bggId, source, evidence,
+            ...(name && { englishName: current.english_name, englishNamePending: !current.english_name?.trim() }) };
         } else if (current?.owner && current.owner !== gameId) {
           outcome = { status: 'conflict', bggId, source, evidence, currentOwner: current.owner };
         } else {
