@@ -34,6 +34,15 @@
 - 屬性重播的歷史頁與游標一起提交。重播中遇到新增直接評分時，停止擴大本輪歷史範圍。截止後已在線上計分的票，發布前依原寫入順序分頁補到重算結果上。直接評分及同批匯入票留到下一輪完整重播，本輪保留待處理修訂。改寫或刪除舊票、權重變動會重開工作。發布前核對最新投票、修訂版本與目錄狀態。暫存表只由背景重播使用，投票送出不寫入暫存表。
 - 有待處理修訂的單次完整重播與管理員手動重建，會以即時計分表比對重算結果。這能移除上次檢查點之後曾計入即時計分、後來又被刪除的票。這項讀取發生在完整重播，日常快取更新仍沿用快照和增量。
 
+### 新遊戲 BGG ID 補登
+
+Codex 的本機定期工作在同一聊天回報補登和待核對結果。程式為 [bgg-id-maintenance.mjs](../scripts/bgg-id-maintenance.mjs)。使用網站現有的 Wrangler 登入與資料庫，目錄更新交給既有 D1 trigger 和每日 outbox 發布。
+
+- 第一次只看七天內建立的公開主遊戲。後續依 `idx_games_updated_at` 掃描自上次成功檢查以來的變更，交疊五分鐘以涵蓋掃描同時寫入的資料。用時間加遊戲 ID 分頁，筆數再多也可跨日消化。已合併、隱藏、非主遊戲及已有 BGG 對應的列會排除。只有候選遊戲會以索引讀取別名。
+- 掃描進度、待查名單與結果存入本機 `.wrangler/bgg-id-maintenance/`。查詢無候選、無法證實對應，或需要人工確認時都沒有 D1 寫入。同一遊戲名稱與別名未變時，已回報的疑義不重複搜尋或提醒。短暫搜尋失敗保留待查，供下次繼續。
+- 每輪查證最多五款。以公開 BGG 主遊戲條目及出版方、代理商或原始規則書等身分證據比對；同名、重製版、擴充及歧義交人工。更新在同一條 SQL 檢查遊戲仍缺 ID、身分欄位未變，且兩個 BGG 對應來源都沒有占用該 ID。只更新 `games.bgg_id`，D1 計數包含原有 trigger 的成本。
+- 只讀預覽使用 `node scripts/bgg-id-maintenance.mjs scan --remote --preview`。排程去掉 `--preview` 保存進度，再把查證結果交給 `node scripts/bgg-id-maintenance.mjs resolve <decisions.json> --remote`。JSON 為陣列，每項有掃描回傳的 `id`（填在 `gameId`）、`check`、`status`、`evidence`。確證時用 `match`，另附數字 `bggId` 和 BGG 主遊戲網址 `source`。需核對時用 `review`，說明疑點和候選網址。Wrangler 或第三方服務故障時，保留未決項目，下次接續。兩個指令都回傳實際 D1 查詢數及讀寫列數。
+
 ### 遷移成本驗證
 
 `npm run deploy` 與 `npm run db:migrate:remote` 都必須通過 `scripts/check-migration-row-budget.mjs`。檢查只在隔離的本機 Miniflare D1 執行，不讀寫正式資料。預設每個遷移最多讀 20,000 列、寫 2,000 列。
