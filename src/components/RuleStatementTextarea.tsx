@@ -57,7 +57,7 @@ export const RuleStatementTextarea = ({ value, links, inputRef, ...props }: Prop
         {visibleLinks.map(({ start, text }) => {
           const before = value.slice(cursor, start);
           cursor = start + text.length;
-          return <Fragment key={start}>{before}<span>{text}</span></Fragment>;
+          return <Fragment key={start}>{before}<span className="rule-statement-related">{text}</span></Fragment>;
         })}{value.slice(cursor)}
       </div>
     </div>}

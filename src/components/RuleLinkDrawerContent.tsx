@@ -65,7 +65,7 @@ export const RuleLinkDrawerContent = ({ draft, rules }: { draft: RuleLinkDraft; 
         const linked = Boolean(getLink(start));
         return <Fragment key={start}>{before}<button type="button" className="rule-link-term" aria-pressed={selected?.start === start}
           aria-label={`${index + 1} ${text}${linked ? '，已建立連結' : ''}`} onClick={() => selectGroup(start)}>
-          <span>{text}</span><small aria-hidden="true">{index + 1}{linked && '✓'}</small>
+          <span className="rule-statement-related">{text}</span><small aria-hidden="true">{index + 1}{linked && '✓'}</small>
         </button></Fragment>;
       })}{draft.statement.slice(cursor)}</p>
     </section>

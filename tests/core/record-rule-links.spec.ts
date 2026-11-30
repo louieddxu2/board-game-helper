@@ -73,6 +73,7 @@ for (const mobile of [true, false]) {
       await activate(action);
       await activate(drawer.getByRole('button', { name: '建立', exact: true }));
       await expect(word).toHaveAccessibleName('1 Town Hall，已建立連結');
+      await expect(word.locator('span')).toHaveCSS('text-decoration-style', 'wavy');
       await activate(drawer.getByRole('button', { name: '關閉', exact: true }));
       await expect(page.locator('.existing-rules-layer')).toHaveCount(0);
       await expect(action).toHaveAccessibleName('第 1 條的關聯規則，已建立 1 條');
@@ -127,6 +128,7 @@ for (const mobile of [true, false]) {
       const sourceCard = page.locator(`[id="rule-${submitted.ruleIds[0]}"]`);
       const renderedLink = sourceCard.getByRole('link', { name: 'Town Hall' });
       await expect(renderedLink).toBeVisible();
+      await expect(renderedLink).toHaveCSS('text-decoration-style', 'wavy');
       await activate(renderedLink);
       await expect(page).toHaveURL(new RegExp(`#rule-${game.ruleIds[0]}$`, 'u'));
       await expect(page.locator(`[id="rule-${game.ruleIds[0]}"]`)).toHaveClass('rule-card');

@@ -147,6 +147,9 @@ test.describe('two rules of the same game in the mobile window', () => {
 
   test('keeps a fitting card whole and usable, with 看更多 below it', { tag: '@ui' }, async ({ page }) => {
     await showHome(page, [first, tall], [rules[1]]);
+    const recent = page.locator('.home-rule-section').filter({ has: page.locator('.home-recent-list') });
+    await expect(recent.getByRole('heading')).toHaveText('近期新增的規則');
+    await expect(page.getByRole('link', { name: '玩錯的桌遊規則首頁' })).toBeVisible();
     const rail = page.locator('.home-featured-rail');
     const card = rail.locator('#rule-short-rule');
     const stack = rail.locator('.home-rule-stack').first();

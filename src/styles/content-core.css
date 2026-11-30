@@ -403,9 +403,6 @@ textarea:focus, input:focus, select:focus { border-color: var(--yellow); box-sha
 .modal-heading { display: flex; align-items: center; justify-content: space-between; }
 .modal-heading h2 { margin: 0; }
 .modal-heading button { border: 0; background: none; font-size: 28px; cursor: pointer; }
-.rule-editor-modal > .modal-heading { gap: 8px; }
-.rule-editor-modal > .modal-heading h2 { flex: none; }
-.rule-contributor { min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .checkbox { display: flex; align-items: center; grid-template-columns: auto 1fr; }
 .checkbox input { width: auto; }
 .modal-actions { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; }

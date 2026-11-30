@@ -38,8 +38,10 @@ test('saves and removes rule links through the editor and validates link spans a
   await editButton.click();
   const field = editor.getByRole('textbox', { name: '正確規則' });
   await field.click();
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.insertText(`  ${statement}  `);
+  await expect(field).toBeFocused();
+  await page.keyboard.insertText(' ');
+  await expect(field).toHaveValue(' ');
+  await page.keyboard.insertText(` ${statement}  `);
   await expect(field).toHaveValue(`  ${statement}  `);
   const action = editor.getByRole('button', { name: /^關聯規則/ });
   await expect(action).toHaveCount(0);
@@ -55,6 +57,7 @@ test('saves and removes rule links through the editor and validates link spans a
   await expect(action).toHaveAccessibleName('關聯規則，已建立 1 條');
   const inlinePreview = editor.locator('.rule-statement-preview');
   await expect(inlinePreview.locator('span')).toHaveText('Town Hall');
+  await expect(inlinePreview.locator('span')).toHaveCSS('text-decoration-style', 'wavy');
   expect((await (await page.request.get(ruleUrl)).json()).rule.statement).toBe(original);
 
   const sendEdit = async () => {
@@ -93,6 +96,8 @@ test.describe('mobile rule editor', () => {
   test('keeps the link opener beside the caption and scrolls focused fields inside the editor', { tag: '@ui' }, async ({ page }) => {
     expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
     const { gameSlug, ruleIds: [id] } = await submitGame(page, [statement, town]);
+    const sourceUrl = 'https://example.com/original';
+    expect((await page.request.patch(`/api/rules/${id}`, { data: { sourceUrl, details: '原有補充說明。' } })).ok()).toBe(true);
     const nickname = '每週五都會帶好多款桌遊來聚會';
     await page.route(`**/api/rules/${id}/contributor`, route => route.fulfill({ json: {
       contributor: { id: 'test-contributor', nickname, maskedEmail: 't***@example.test', deleted: false },
@@ -122,6 +127,15 @@ test.describe('mobile rule editor', () => {
     await expect(panel).toHaveCount(0);
     await expect(opener).toBeFocused();
 
+    const footer = editor.locator('.rule-editor-actions');
+    const save = footer.getByRole('button', { name: '儲存修改' });
+    const fields = editor.locator('.rule-editor-fields');
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect(footer.getByRole('button', { name: '隱藏' })).toBeVisible();
+    const fullFooter = (await footer.boundingBox())!;
+    expect(fullFooter.height).toBeLessThanOrEqual(52);
+    expect(await fields.evaluate(element => element.scrollHeight)).toBeGreaterThan(await fields.evaluate(element => element.clientHeight));
+
     const details = editor.getByRole('textbox', { name: '補充說明' });
     await details.tap();
     await expect(details).toBeFocused();
@@ -133,13 +147,41 @@ test.describe('mobile rule editor', () => {
     });
     await expect.poll(() => details.evaluate(input => {
       const box = input.getBoundingClientRect();
-      const viewport = window.visualViewport!;
-      const modal = input.closest('[role="dialog"]')!.getBoundingClientRect();
-      return box.top >= modal.top && box.bottom <= modal.bottom && box.top + box.bottom <= 2 * viewport.offsetTop + viewport.height;
+      const fields = input.closest('.rule-editor-fields')!.getBoundingClientRect();
+      return box.top >= fields.top && box.bottom <= fields.bottom && box.top + box.bottom <= fields.top + fields.bottom;
     })).toBe(true);
-    expect(await page.evaluate(() => window.scrollY)).toBe(documentScroll);
-    await page.keyboard.insertText('在原視窗內輸入');
-    await expect(details).toHaveValue('在原視窗內輸入');
+    const keyboardFooter = (await footer.boundingBox())!;
+    expect(keyboardFooter.y + keyboardFooter.height).toBeLessThanOrEqual(44 + 320);
+    expect(keyboardFooter.height).toBe(fullFooter.height);
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - documentScroll)).toBeLessThanOrEqual(1);
+    await page.keyboard.insertText('新');
+    await expect(details).toHaveValue('新');
+
+    const touch = await page.context().newCDPSession(page);
+    const formBox = (await fields.boundingBox())!;
+    const beforeSwipe = await fields.evaluate(element => element.scrollTop);
+    const x = formBox.x + 6;
+    const y = formBox.y + formBox.height - 12;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const distance of [20, 45, 70, 95, 120]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => fields.evaluate(element => element.scrollTop)).toBeGreaterThan(beforeSwipe);
+    expect((await footer.boundingBox())!.y).toBe(keyboardFooter.y);
+
+    const lastField = editor.getByRole('textbox', { name: '資料網址' });
+    await lastField.tap();
+    await expect(lastField).toBeFocused();
+    await expect.poll(async () => {
+      const [input, form] = await Promise.all([lastField.boundingBox(), fields.boundingBox()]);
+      return input!.y >= form!.y && input!.y + input!.height <= form!.y + form!.height;
+    }).toBe(true);
+    expect((await footer.boundingBox())!.y).toBe(keyboardFooter.y);
+    await page.keyboard.insertText('h');
+    await expect(lastField).toHaveValue('h');
+    await page.keyboard.insertText('ttps://example.com/edited');
+    await expect(lastField).toHaveValue('https://example.com/edited');
     await page.evaluate(() => {
       const viewport = window.visualViewport!;
       Reflect.deleteProperty(viewport, 'offsetTop');
@@ -150,7 +192,6 @@ test.describe('mobile rule editor', () => {
     const tags = editor.getByRole('combobox', { name: /標籤/ });
     await tags.scrollIntoViewIfNeeded();
     const box = (await tags.boundingBox())!;
-    const touch = await page.context().newCDPSession(page);
     const point = { x: box.x + 25, y: box.y + box.height / 2 };
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await expect(tags).toHaveAttribute('aria-expanded', 'false');
@@ -162,5 +203,13 @@ test.describe('mobile rule editor', () => {
     await page.keyboard.press('Escape');
     await expect(tags).toHaveAttribute('aria-expanded', 'false');
     await expect(editor).toBeVisible();
+    expect((await footer.boundingBox())!.y).toBe(fullFooter.y);
+    const saved = page.waitForResponse(response => response.url().endsWith(`/api/rules/${id}`) && response.request().method() === 'PATCH');
+    await save.tap();
+    expect((await saved).ok()).toBe(true);
+    await expect(editor).toHaveCount(0);
+    expect((await (await page.request.get(`/api/rules/${id}`)).json()).rule).toMatchObject({
+      details: '新', sourceUrl: 'https://example.com/edited',
+    });
   });
 });

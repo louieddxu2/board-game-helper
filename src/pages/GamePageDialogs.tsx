@@ -28,10 +28,18 @@ const RESOURCE_CATEGORY_LABELS: Record<GameExternalResourceCategory, string> = {
 
 export const ExternalResourcesDialog = ({ game, canEdit, userId, isAdmin, onClose, onChanged }: { game: GameDetail; canEdit: boolean; userId?: string; isAdmin: boolean; onClose(): void; onChanged(): Promise<void> }) => {
   const [addOpen, setAddOpen] = useState(false);
+  const backdropPressed = useRef(false);
   useWorkspaceBrowserBack({ active: true, onBack: onClose });
   const resources = game.externalResources ?? [];
   return <>
-    <div className="modal-backdrop" role="presentation">
+    <div className="modal-backdrop" role="presentation" inert={addOpen}
+      onPointerDown={(event) => { backdropPressed.current = event.target === event.currentTarget; }}
+      onPointerUp={(event) => { if (event.target !== event.currentTarget) backdropPressed.current = false; }}
+      onPointerCancel={() => { backdropPressed.current = false; }}
+      onClick={(event) => {
+        if (backdropPressed.current && event.target === event.currentTarget) onClose();
+        backdropPressed.current = false;
+      }}>
       <div className="modal external-resource-dialog" role="dialog" aria-modal="true" aria-labelledby="external-resource-title">
         <div className="modal-heading"><h2 id="external-resource-title">外部資源</h2><button type="button" aria-label="關閉外部資源" onClick={onClose}>×</button></div>
         <div className="external-resource-list">
@@ -205,43 +213,50 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
   };
   return <>
   <div ref={backdropRef} className="modal-backdrop rule-editor-backdrop" role="presentation" inert={linkDrawerOpen}>
-    <div className="modal rule-editor-modal" role="dialog" aria-modal="true" aria-labelledby="edit-rule-title" onFocus={keepFieldVisible} onClick={keepFieldVisible}>
+    <div className="modal rule-editor-modal" role="dialog" aria-modal="true" aria-labelledby="edit-rule-title">
       <div className="modal-heading">
         <h2 id="edit-rule-title">編輯規則</h2>
         {isAdmin && contributorName && <span className="muted rule-contributor" title={contributorName}>提交者 · {contributorName}</span>}
         <button type="button" aria-label="關閉編輯視窗" onClick={onClose}>×</button>
       </div>
-      <div>
-        <div className="rule-edit-statement-heading">
-          <label htmlFor={statementId}>{zhTWCopy.terms.correctRule}</label>
-          {(linkDrawerOpen || links.length > 0 || suggestions.length > 0) && <button ref={linkOpener} type="button" className="rule-link-edit-action" aria-haspopup="dialog"
-            aria-label={`關聯規則，${links.length ? `已建立 ${links.length} 條` : '有候選'}`} onClick={() => setLinkDrawerOpen(true)}>
-            關聯規則 <b aria-hidden="true">{links.length || '?'}</b>
-          </button>}
+      <div className="rule-editor-fields" onFocus={keepFieldVisible} onClick={keepFieldVisible}>
+        <div>
+          <div className="rule-edit-statement-heading">
+            <label htmlFor={statementId}>{zhTWCopy.terms.correctRule}</label>
+            {(linkDrawerOpen || links.length > 0 || suggestions.length > 0) && <button ref={linkOpener} type="button" className="rule-link-edit-action" aria-haspopup="dialog"
+              aria-label={`關聯規則，${links.length ? `已建立 ${links.length} 條` : '有候選'}`} onClick={() => setLinkDrawerOpen(true)}>
+              關聯規則 <b aria-hidden="true">{links.length || '?'}</b>
+            </button>}
+          </div>
+          <RuleStatementTextarea id={statementId} rows={3} value={statement}
+            links={links.map(link => ({ ...link, start: link.start + statementStart }))}
+            onBlur={(event) => setComparedStatement(event.currentTarget.value.trim())} onChange={(event) => {
+            const next = event.target.value;
+            setStatement(next);
+            setLinkEdits(current => current && rebaseRuleLinks(trimmedStatement, next.trim(), current));
+          }} />
         </div>
-        <RuleStatementTextarea id={statementId} rows={3} value={statement}
-          links={links.map(link => ({ ...link, start: link.start + statementStart }))}
-          onBlur={(event) => setComparedStatement(event.currentTarget.value.trim())} onChange={(event) => {
-          const next = event.target.value;
-          setStatement(next);
-          setLinkEdits(current => current && rebaseRuleLinks(trimmedStatement, next.trim(), current));
-        }} />
+        <label>{zhTWCopy.terms.mistakeSituation}<textarea rows={2} value={commonMistake} onChange={(event) => setCommonMistake(event.target.value)} /></label>
+        <label>補充說明<textarea rows={3} value={details} onChange={(event) => setDetails(event.target.value)} /></label>
+        <TagInput value={tagSelections} onChange={setTagSelections} canCreate={isAdmin} availableTags={game.rules.flatMap((gameRule) => gameRule.tags).filter((tag) => !tag.unresolved)} detectionInput={{ statement, commonMistake, details }} />
+        <RuleCategoryInput value={categories} onChange={setCategories} />
+        <PlayerCountInput value={playerCounts} onChange={setPlayerCounts} />
+        <EditionInput value={editionNotes} options={editionOptions} variants={game.variants ?? []} onChange={setEditionNotes} />
+        <div className="two-columns"><label>參考資料<input value={sourceLabel} onChange={(event) => setSourceLabel(event.target.value)} /></label><label>資料網址<input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} /></label></div>
+        {user && <section className="revision-panel">
+          <button type="button" className="text-action" onClick={() => void api.ruleRevisions(rule.id).then((data) => setRevisions(data.revisions))}>查看版本紀錄</button>
+          {revisions && (revisions.length ? <div className="admin-list">{revisions.map((revision) => <div key={revision.id}>
+            <span><strong>{revision.previousStatement}</strong><small>{[new Date(revision.createdAt).toLocaleString('zh-TW'), revision.reason, revision.editorNickname ?? revision.editorEmail].filter(Boolean).join('・')}</small></span>
+            {canEdit && <button type="button" className="text-action" onClick={() => void confirm({ title: '恢復這個版本？', message: '目前內容也會保留在版本紀錄中。', confirmLabel: '恢復版本' }).then((confirmed) => { if (confirmed) return api.restoreRevision(rule.id, revision.id).then(onSaved); })}>恢復</button>}
+          </div>)}</div> : <p className="muted">尚無較早版本。</p>)}
+        </section>}
       </div>
-      <label>{zhTWCopy.terms.mistakeSituation}<textarea rows={2} value={commonMistake} onChange={(event) => setCommonMistake(event.target.value)} /></label>
-      <label>補充說明<textarea rows={3} value={details} onChange={(event) => setDetails(event.target.value)} /></label>
-      <TagInput value={tagSelections} onChange={setTagSelections} canCreate={isAdmin} availableTags={game.rules.flatMap((gameRule) => gameRule.tags).filter((tag) => !tag.unresolved)} detectionInput={{ statement, commonMistake, details }} />
-      <RuleCategoryInput value={categories} onChange={setCategories} />
-      <PlayerCountInput value={playerCounts} onChange={setPlayerCounts} />
-      <EditionInput value={editionNotes} options={editionOptions} variants={game.variants ?? []} onChange={setEditionNotes} />
-      <div className="two-columns"><label>參考資料<input value={sourceLabel} onChange={(event) => setSourceLabel(event.target.value)} /></label><label>資料網址<input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} /></label></div>
-      {user && <section className="revision-panel">
-        <button type="button" className="text-action" onClick={() => void api.ruleRevisions(rule.id).then((data) => setRevisions(data.revisions))}>查看版本紀錄</button>
-        {revisions && (revisions.length ? <div className="admin-list">{revisions.map((revision) => <div key={revision.id}>
-          <span><strong>{revision.previousStatement}</strong><small>{[new Date(revision.createdAt).toLocaleString('zh-TW'), revision.reason, revision.editorNickname ?? revision.editorEmail].filter(Boolean).join('・')}</small></span>
-          {canEdit && <button type="button" className="text-action" onClick={() => void confirm({ title: '恢復這個版本？', message: '目前內容也會保留在版本紀錄中。', confirmLabel: '恢復版本' }).then((confirmed) => { if (confirmed) return api.restoreRevision(rule.id, revision.id).then(onSaved); })}>恢復</button>}
-        </div>)}</div> : <p className="muted">尚無較早版本。</p>)}
-      </section>}
-      <div className="modal-actions">{(canEdit || canWithdraw) ? <button type="button" className="danger-link" onClick={() => void hide()}>{canEdit ? '隱藏' : '撤回投稿'}</button> : <span />}<div><button type="button" className="button secondary" onClick={onClose}>取消</button>{canUserReviewRule(rule, user) && <button type="button" className="button secondary" disabled={saving} onClick={() => void review()}>審核</button>}<button type="button" className="button primary" disabled={!statement.trim() || saving} onClick={() => void save()}>{saving ? '儲存中…' : '儲存修改'}</button></div></div>
+      <div className="rule-editor-actions">
+        {(canEdit || canWithdraw) && <button type="button" className="danger-link" onClick={() => void hide()}>{canEdit ? '隱藏' : '撤回投稿'}</button>}
+        <button type="button" className="button secondary" onClick={onClose}>取消</button>
+        {canUserReviewRule(rule, user) && <button type="button" className="button secondary" disabled={saving} onClick={() => void review()}>審核</button>}
+        <button type="button" className="button primary" disabled={!statement.trim() || saving} onClick={() => void save()}>{saving ? '儲存中…' : '儲存修改'}</button>
+      </div>
     </div>
   </div>
   <ExistingRulesDrawer open={linkDrawerOpen} gameId={game.id} gameName={game.displayName} rules={ruleTargets} opener={linkOpener}

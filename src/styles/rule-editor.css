@@ -1,0 +1,48 @@
+.rule-editor-modal {
+  --editor-inline-padding: 26px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  overflow: clip;
+  padding: 0;
+}
+
+.rule-editor-modal > .modal-heading { gap: 8px; padding: 12px var(--editor-inline-padding) 6px; }
+.rule-editor-modal > .modal-heading h2 { flex: none; }
+.rule-contributor { min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+
+.rule-editor-fields {
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px var(--editor-inline-padding) 15px;
+}
+
+.rule-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px 8px;
+  border-top: 1px solid var(--line);
+  padding: 3px var(--editor-inline-padding);
+}
+
+.rule-editor-actions button { min-height: 44px; white-space: nowrap; }
+.rule-editor-actions button:focus-visible { outline-offset: 0; }
+.rule-editor-actions .danger-link { margin-inline-end: auto; padding-inline: 4px; }
+
+@media (max-width: 800px) {
+  .rule-editor-backdrop {
+    top: var(--rule-editor-viewport-top, 0px);
+    bottom: auto;
+    height: var(--rule-editor-viewport-height, 100dvh);
+    grid-template-rows: minmax(0, 1fr);
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  }
+  .rule-editor-modal { --editor-inline-padding: 16px; max-height: 100%; }
+  .rule-editor-modal input, .rule-editor-modal textarea { font-size: 16px; }
+  .rule-editor-actions { gap: 2px 6px; }
+  .rule-editor-actions .button { padding-inline: 10px; }
+}

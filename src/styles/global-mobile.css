@@ -108,9 +108,6 @@
   .add-page-quota { margin: -4px 0 14px; }
   .add-page.narrow-page { padding-top: 18px; }
   .add-page input:not([type='file']), .add-page textarea { font-size: 16px; }
-  .rule-editor-backdrop { top: var(--rule-editor-viewport-top, 0px); bottom: auto; height: var(--rule-editor-viewport-height, 100dvh); padding: 8px; }
-  .rule-editor-modal { max-height: 100%; padding: 16px; }
-  .rule-editor-modal input, .rule-editor-modal textarea { font-size: 16px; }
   .record-game-fields { margin-bottom: 18px; }
   .rule-input-fields textarea { padding: 9px 11px; }
   .tag-input { margin-top: 4px; }

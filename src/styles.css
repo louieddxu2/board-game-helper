@@ -17,4 +17,5 @@
 @import './styles/tags-rules.css';
 @import './styles/attribute-collection.css';
 @import './styles/existing-rules.css';
+@import './styles/rule-editor.css';
 @import './styles/catalog-sort.css';

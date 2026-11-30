@@ -42,9 +42,10 @@ export const useFormFieldScroll = (mode: 'page' | 'dialog') => {
   return (event: SyntheticEvent<HTMLElement>) => {
     const field = event.target;
     const page = event.currentTarget;
+    const dialog = inDialog ? page.closest('[role="dialog"]') : null;
     if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement && ['text', 'search', 'url'].includes(field.type))
       || field.readOnly || field.disabled || document.activeElement !== field || !page.contains(field)
-      || field.closest('[role="dialog"]') !== (inDialog ? page : null) || !isMobileLayout() || pending.current?.field === field) return;
+      || field.closest('[role="dialog"]') !== dialog || !isMobileLayout() || pending.current?.field === field) return;
 
     pending.current?.stop();
     const controller = new AbortController();

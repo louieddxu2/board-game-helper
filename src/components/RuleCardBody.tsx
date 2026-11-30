@@ -28,7 +28,7 @@ export const RuleCardBody = ({ rule, searchPattern, previewLines, toggleProps = 
   const statement = links.length ? <>{links.map(({ start, text, href }) => {
     const before = rule.statement.slice(cursor, start);
     cursor = start + text.length;
-    return <Fragment key={start}>{markRuleMatches(before, searchPattern)}<Link className="rule-statement-link" to={href}
+    return <Fragment key={start}>{markRuleMatches(before, searchPattern)}<Link className="rule-statement-link rule-statement-related" to={href}
       onClick={event => {
         event.stopPropagation();
         if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onRuleLinkNavigate?.();

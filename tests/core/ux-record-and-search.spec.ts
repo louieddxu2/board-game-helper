@@ -18,6 +18,59 @@ for (const mobile of [true, false]) {
     test.use({ viewport: { width: mobile ? 373 : 1280, height: 754 }, isMobile: mobile, hasTouch: mobile });
     const activate = (control: Locator) => mobile ? control.tap() : control.click();
 
+    test('dismisses the resource list from its own backdrop and preserves it under other dialogs', { tag: '@ui' }, async ({ page }) => {
+      expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+      const game = await createGame(page, '資源清單', [{ statement: '開始時每人抽一張。' }]);
+      const url = 'https://example.com/rules';
+      expect((await page.request.post(`/api/games/${game.gameId}/external-resources`, { data: {
+        name: '官方規則', category: 'teaching', url,
+      } })).status()).toBe(201);
+      await page.goto(`/games/${game.gameSlug}`);
+      const gameUrl = page.url();
+      const open = page.getByRole('button', { name: /^外部資源/ });
+      const list = page.getByRole('dialog', { name: '外部資源', exact: true });
+      const tapBackdrop = () => mobile ? page.touchscreen.tap(5, 5) : page.mouse.click(5, 5);
+
+      await activate(open);
+      await activate(list.getByText('官方規則', { exact: true }));
+      await expect(list).toBeVisible();
+      await tapBackdrop();
+      await expect(list).toHaveCount(0);
+      await expect(page).toHaveURL(gameUrl);
+
+      await activate(open);
+      await activate(list.getByRole('button', { name: '關閉外部資源' }));
+      await expect(list).toHaveCount(0);
+      await activate(open);
+      await activate(list.getByRole('button', { name: '關閉', exact: true }));
+      await expect(list).toHaveCount(0);
+      await activate(open);
+      await page.goBack();
+      await expect(list).toHaveCount(0);
+      await expect(page).toHaveURL(gameUrl);
+
+      await activate(open);
+      await activate(list.getByRole('button', { name: '新增', exact: true }));
+      const add = page.getByRole('dialog', { name: '新增外部資源' });
+      await expect(add.getByRole('textbox', { name: '名稱' })).toBeFocused();
+      await tapBackdrop();
+      await expect(add).toBeVisible();
+      await page.goBack();
+      await expect(add).toHaveCount(0);
+      await expect(list).toBeVisible();
+
+      const external = list.getByRole('button', { name: url });
+      await expect(external).toHaveCSS('text-decoration-style', 'solid');
+      await activate(external);
+      const confirm = page.getByRole('alertdialog', { name: '即將離開本站' });
+      await expect(confirm).toBeVisible();
+      await tapBackdrop();
+      await expect(confirm).toHaveCount(0);
+      await expect(list).toBeVisible();
+      await tapBackdrop();
+      await expect(list).toHaveCount(0);
+    });
+
     test('recovers the unfinished question and saves both questions while skipping an unused row', { tag: '@ui' }, async ({ page }) => {
       expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
       const game = await createGame(page, '不確定練習', [{ statement: '開始時每人抽一張。' }]);

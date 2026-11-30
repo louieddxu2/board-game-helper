@@ -52,6 +52,7 @@ for (const mobile of [true, false]) {
         if (entry !== 'shared') await activate(sourceCard);
         await expect(sourceCard).toHaveClass('rule-card');
         const link = sourceCard.getByRole('link', { name: '起始手牌' });
+        await expect(link).toHaveCSS('text-decoration-style', 'wavy');
         await settleScroll(page);
         // Read at an offset distinct from the card's default expansion alignment.
         await link.evaluate(element => window.scrollBy({ top: element.getBoundingClientRect().top - 180, behavior: 'instant' }));

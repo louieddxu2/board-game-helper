@@ -406,7 +406,7 @@ const ExploreHome = ({ onShowPersonal }: { onShowPersonal?: () => void }) => {
     </section>}
     <AdSlot placement="home-after-game-exploration" />
     {resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
-      <div className="section-heading"><div><h2>近期新增的玩錯規則</h2></div></div>
+      <div className="section-heading"><div><h2>近期新增的規則</h2></div></div>
       <ul className="home-recent-list">{resolvedRecentCards.map((rule) => {
         const added = home?.recentGames?.find((game) => game.ruleId === rule.id);
         return <li key={rule.id}><Link to={`/games/${rule.gameSlug}#rule-${encodeURIComponent(rule.id)}`}>
