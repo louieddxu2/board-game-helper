@@ -1,21 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
-import { uncertainRulePollApi, uncertainRulePollHref } from '../lib/uncertainRulePollApi';
-import { RULE_CATEGORY_LABELS, type UncertainRuleOption, type UncertainRulePoll } from '../shared/types';
+import { uncertainRulePollApi } from '../lib/uncertainRulePollApi';
+import type { UncertainRuleOption, UncertainRulePoll } from '../shared/types';
 import { UNCERTAIN_RULE_PREFERENCE_LABEL } from './UncertainRuleFields';
 
 const updateOption = (options: UncertainRuleOption[], option: UncertainRuleOption) => options.some(({ id }) => id === option.id)
   ? options.map((current) => current.id === option.id ? option : current)
   : [...options, option];
 
-export const UncertainRulePollPanel = ({ ruleId, standalone = false }: { ruleId: string; standalone?: boolean }) => {
+export const UncertainRulePollPanel = ({ ruleId }: { ruleId: string }) => {
   const [poll, setPoll] = useState<UncertainRulePoll>();
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [copied, setCopied] = useState(false);
   const [draft, setDraft] = useState<{ id?: string; statement: string }>();
 
   useEffect(() => {
@@ -33,7 +31,7 @@ export const UncertainRulePollPanel = ({ ruleId, standalone = false }: { ruleId:
     setAttempt((value) => value + 1);
   };
 
-  if (loadError === 404) return <p role="alert">找不到這題，或這題尚未開放給你。</p>;
+  if (loadError === 404) return <p role="alert">這題已無法查看。</p>;
   if (loadError !== undefined) return <div role="alert"><p>玩法投票載入失敗。</p><button type="button" className="text-action" onClick={retry}>重新載入</button></div>;
   if (!poll) return <p role="status">載入玩法中…</p>;
 
@@ -49,8 +47,6 @@ export const UncertainRulePollPanel = ({ ruleId, standalone = false }: { ruleId:
       } else if (error instanceof ApiError && error.status === 404) {
         setPoll(undefined);
         setLoadError(404);
-      } else if (error instanceof ApiError && error.code === 'poll_game_hidden') {
-        setMessage('遊戲尚未公開，目前無法開放會員試投。');
       } else {
         setMessage(errorMessage);
       }
@@ -82,30 +78,7 @@ export const UncertainRulePollPanel = ({ ruleId, standalone = false }: { ruleId:
     setPoll((current) => current && { ...current, options: updateOption(current.options, saved.option) });
   }, '更新選項失敗，請再試一次。');
 
-  const share = () => run(async () => {
-    const { shared } = await uncertainRulePollApi.share(ruleId, !poll.rule.pollShared);
-    setPoll((current) => current && { ...current, rule: { ...current.rule, pollShared: shared } });
-    setCopied(false);
-  }, '更新試投權限失敗，請再試一次。');
-
-  const copyLink = () => run(async () => {
-    await navigator.clipboard.writeText(new URL(uncertainRulePollHref(ruleId), window.location.origin).href);
-    setCopied(true);
-  }, '複製連結失敗，請再試一次。');
-
-  const settings = [
-    ...(poll.rule.categories ?? []).map((category) => RULE_CATEGORY_LABELS[category]),
-    ...(poll.rule.playerCounts?.length ? [`${poll.rule.playerCounts.join('、')} 人`] : []),
-    ...(poll.rule.editionNotes ?? []),
-  ];
-
   return <section className="uncertain-poll" aria-label="玩法投票" aria-busy={busy}>
-    {standalone && <header className="uncertain-poll-heading">
-      <Link className="text-action" to={`/games/${encodeURIComponent(poll.game.slug)}`}>{poll.game.displayName}</Link>
-      <h1>{poll.rule.question}</h1>
-      {poll.rule.details && <p>{poll.rule.details}</p>}
-      {settings.length > 0 && <p className="muted">{settings.join('・')}</p>}
-    </header>}
     {poll.options.length === 0 && <p className="muted">目前還沒有玩法選項。</p>}
     {poll.options.length > 0 && <ul className="uncertain-poll-options" aria-label="玩法選項">
       {poll.options.map((option) => {
@@ -133,12 +106,9 @@ export const UncertainRulePollPanel = ({ ruleId, standalone = false }: { ruleId:
         <button type="submit" className="button primary" disabled={busy || !draft.statement.trim()}>儲存玩法</button>
       </div>
     </form>}
-    <div className="uncertain-poll-actions">
-      {poll.canAddOption && !draft && <button type="button" className="text-action" disabled={busy} onClick={() => setDraft({ statement: '' })}>新增玩法</button>}
-      {poll.canManage && <button type="button" className="text-action" disabled={busy} onClick={() => void share()}>{poll.rule.pollShared ? '關閉會員試投' : '開放會員試投'}</button>}
-      {poll.canManage && poll.rule.pollShared && <button type="button" className="text-action" disabled={busy} onClick={() => void copyLink()}>複製試投連結</button>}
-      {copied && <small role="status">已複製試投連結</small>}
-    </div>
+    {poll.canAddOption && !draft && <div>
+      <button type="button" className="text-action" disabled={busy} onClick={() => setDraft({ statement: '' })}>新增玩法</button>
+    </div>}
     {message && <p className="form-error" role="alert">{message}</p>}
   </section>;
 };

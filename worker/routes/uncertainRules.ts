@@ -9,7 +9,7 @@ import { toUncertainRule, type UncertainRuleRow } from '../data/uncertainRuleRec
 import { createId, now } from '../utils';
 import { setNoCache } from './shared';
 
-// Administrative question list and recording. Trial participation uses a separate, per-question route.
+// Administrative question list and recording.
 const uncertainRulesRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
 const listJson = (values: unknown[] | undefined) => values?.length ? JSON.stringify(values) : null;
@@ -51,7 +51,7 @@ const updateSchema = z.object({
 }).refine((value) => Object.keys(value).length > 0, 'empty_update');
 
 const COLUMNS = 'id, game_id, question, table_ruling, details, categories_json, player_counts_json, edition_notes_json, checked_at, created_at, updated_at';
-const SELECT = `SELECT ${COLUMNS}, poll_shared FROM uncertain_rules`;
+const SELECT = `SELECT ${COLUMNS} FROM uncertain_rules`;
 const uniqueSorted = (values: number[] | undefined) => values && Array.from(new Set(values)).sort((a, b) => a - b);
 
 // The game list's uncertain column: every game with uncertain rules, including games that have no
@@ -109,7 +109,6 @@ uncertainRulesRoutes.post('/api/uncertain-rules', requireRole('admin'), async (c
     // Distinct times keep the record's order, since a game's list is ordered by creation.
     created_at: timestamp + index,
     updated_at: timestamp + index,
-    poll_shared: 0,
   }));
   await getDatabase(c).batch([
     ...resolved.statements,
@@ -142,7 +141,7 @@ uncertainRulesRoutes.patch('/api/games/:id/uncertain-rules/:ruleId', requireRole
   try {
     const saved = await db.statement(`UPDATE uncertain_rules SET question = ?,
         table_ruling = CASE WHEN ? THEN ? ELSE table_ruling END, details = ?, categories_json = ?, player_counts_json = ?,
-        edition_notes_json = ?, checked_at = ?, updated_at = ? WHERE id = ? AND game_id = ? RETURNING ${COLUMNS}, poll_shared`)
+        edition_notes_json = ?, checked_at = ?, updated_at = ? WHERE id = ? AND game_id = ? RETURNING ${COLUMNS}`)
       .bind(updated.question, Number(input.tableRuling !== undefined), updated.table_ruling, updated.details, updated.categories_json,
         updated.player_counts_json, updated.edition_notes_json, updated.checked_at, updated.updated_at, updated.id, updated.game_id)
       .first<UncertainRuleRow>();

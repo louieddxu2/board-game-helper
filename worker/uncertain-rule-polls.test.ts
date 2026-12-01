@@ -50,7 +50,6 @@ const setup = () => {
       poll,
       add: (id: string, statement: string, questionId?: string) => poll('/options', 'POST', { id, statement }, questionId),
       vote: (previousOptionId: string | null, optionId: string | null) => poll('/vote', 'PUT', { previousOptionId, optionId }),
-      share: (shared: boolean) => poll('/sharing', 'PATCH', { shared }),
       update: (input: unknown) => request(`/api/games/${h.game.id}/uncertain-rules/test-question`, 'PATCH', input),
     };
   };
@@ -71,40 +70,37 @@ test('migration preserves private questions and makes an original zero-vote opti
   expect(h.sqlite.prepare('SELECT question_id, id, statement, vote_count FROM uncertain_rule_options').all()).toEqual([
     { question_id: 'test-question', id: 'original', statement: '平分獎勵', vote_count: 0 },
   ]);
-  expect(h.sqlite.prepare('SELECT SUM(poll_shared) AS open_count FROM uncertain_rules').get()).toEqual({ open_count: 0 });
+  expect(h.sqlite.prepare('SELECT COUNT(*) AS count FROM uncertain_rules').get()).toEqual({ count: 2 });
   h.sqlite.close();
 });
 
-test('visibility and author or editor permission are enforced separately for each question', async () => {
+test('private questions allow an administrator and the author to participate regardless of the author’s role', async () => {
   const { h, as } = setup();
   expect((await as().poll()).status).toBe(401);
   expect((await as(member).poll()).status).toBe(404);
   expect((await as(editor).poll()).status).toBe(404);
+  expect((await as(member).add(alternative, '另一個玩法')).status).toBe(404);
+  expect((await as(member).vote(null, 'original')).status).toBe(404);
   expect((await readPoll(await as(owner).poll())).canAddOption).toBe(true);
   expect((await as(owner).add(alternative, '各得一分')).status).toBe(201);
-  expect((await as(owner).share(true)).status).toBe(403);
-  expect((await as(admin).share(true)).status).toBe(200);
-  expect((await readPoll(await as(member).poll())).canAddOption).toBe(false);
-  expect((await as(member).add(alternative, '另一個玩法')).status).toBe(403);
-  expect((await as(editor).add(alternative, '各得一分')).status).toBe(201);
-  expect((await as(editor).add(alternative, '另一個玩法')).status).toBe(409);
-  expect((await as(editor).add(crypto.randomUUID(), '都不拿')).status).toBe(201);
-  expect((await as(member).vote(null, 'original')).status).toBe(200);
-  expect((await as(admin).share(false)).status).toBe(200);
-  expect((await as(member).vote('original', null)).status).toBe(404);
+  expect((await as(owner).add(alternative, '各得一分')).status).toBe(201);
+  expect((await as(owner).add(alternative, '另一個玩法')).status).toBe(409);
+  expect((await as(owner).vote(null, 'original')).status).toBe(200);
+  expect((await readPoll(await as(admin).poll())).canManage).toBe(true);
+  h.record('editor-question', editor.id);
+  expect((await as(editor).add(crypto.randomUUID(), '都不拿', 'editor-question')).status).toBe(201);
   h.sqlite.close();
 });
 
 test('votes move atomically, retries do not count twice, and an archived choice can be withdrawn', async () => {
   const { h, as } = setup();
-  await as(admin).share(true);
   await as(owner).add(alternative, '各得一分');
   h.record('other-question');
   const otherOption = crypto.randomUUID();
   await as(owner).add(otherOption, '另一題的玩法', 'other-question');
-  expect((await as(member).vote(null, otherOption)).status).toBe(409);
+  expect((await as(owner).vote(null, otherOption)).status).toBe(409);
   const vote = async (previous: string | null, next: string | null) => {
-    const response = await as(member).vote(previous, next);
+    const response = await as(owner).vote(previous, next);
     expect(response.status).toBe(200);
     return response.json() as Promise<UncertainRuleVoteResult>;
   };
@@ -115,9 +111,9 @@ test('votes move atomically, retries do not count twice, and an archived choice 
   expect(await vote('original', alternative)).toEqual({ myOptionId: alternative, counts: [
     { id: alternative, voteCount: 1 }, { id: 'original', voteCount: 0 },
   ] });
-  expect((await as(member).vote(null, 'original')).status).toBe(409);
+  expect((await as(owner).vote(null, 'original')).status).toBe(409);
   expect((await as(admin).poll(`/options/${alternative}`, 'PATCH', { archived: true })).status).toBe(200);
-  expect((await as(editor).vote(null, alternative)).status).toBe(409);
+  expect((await as(admin).vote(null, alternative)).status).toBe(409);
   expect(await vote(alternative, null)).toEqual({ myOptionId: null, counts: [{ id: alternative, voteCount: 0 }] });
   expect((await as(admin).update({ tableRuling: '每人各拿半份' })).status).toBe(200);
   const poll = await readPoll(await as(owner).poll());
@@ -130,13 +126,13 @@ test('votes move atomically, retries do not count twice, and an archived choice 
 
 test('game merge preserves voting and account deletion removes the appropriate votes and options', async () => {
   const { h, as } = setup();
-  await as(admin).share(true);
-  await as(member).vote(null, 'original');
-  await as(editor).vote(null, 'original');
+  await as(admin).vote(null, 'original');
+  await as(owner).vote(null, 'original');
   await mergeGames(h.gateway, h.game.id, h.other.id);
-  expect((await readPoll(await as(member).poll())).rule.gameId).toBe(h.other.id);
-  await deleteAccount(h.gateway, member.id, false);
-  expect((await readPoll(await as(editor).poll())).options[0]?.voteCount).toBe(1);
+  expect(h.sqlite.prepare('SELECT game_id FROM uncertain_rules WHERE id = ?').get('test-question')).toEqual({ game_id: h.other.id });
+  expect((await readPoll(await as(owner).poll())).options[0]?.voteCount).toBe(2);
+  await deleteAccount(h.gateway, admin.id, false);
+  expect((await readPoll(await as(owner).poll())).options[0]?.voteCount).toBe(1);
   await deleteAccount(h.gateway, owner.id, false);
   expect((await as(admin).poll()).status).toBe(404);
   expect(h.sqlite.prepare('SELECT COUNT(*) AS count FROM uncertain_rule_votes').get()).toEqual({ count: 0 });

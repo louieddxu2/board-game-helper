@@ -1,13 +1,5 @@
 import type { SessionUser, UncertainRuleOption, UncertainRuleVoteResult } from '../../src/shared/types';
 import type { Database, DatabaseStatement } from './database';
-import type { UncertainRuleRow } from './uncertainRuleRecord';
-
-interface PollQuestion extends UncertainRuleRow {
-  created_by: string;
-  game_slug: string;
-  game_name: string;
-  game_visibility: string;
-}
 
 interface OptionRow {
   id: string;
@@ -23,12 +15,11 @@ const toOption = (row: OptionRow): UncertainRuleOption => ({
 
 export const readPollAccess = async (db: Database, id: string, user: SessionUser) => {
   const canManage = user.roles.includes('admin');
+  // A poll never grants access to its question. The private question's author
+  // keeps access if their role changes, as do administrators.
   const question = await db.statement(`
-    SELECT q.*, g.slug AS game_slug, g.display_name AS game_name, g.visibility AS game_visibility
-    FROM uncertain_rules q CROSS JOIN games g ON g.id = q.game_id
-    WHERE q.id = ? AND g.merged_into_game_id IS NULL
-      AND (? = 1 OR q.created_by = ? OR (q.poll_shared = 1 AND g.visibility = 'public'))
-  `).bind(id, Number(canManage), user.id).first<PollQuestion>();
+    SELECT id, created_by FROM uncertain_rules WHERE id = ? AND (? = 1 OR created_by = ?)
+  `).bind(id, Number(canManage), user.id).first<{ id: string; created_by: string }>();
   if (!question) return null;
   const canAddOption = canManage || user.roles.includes('editor') || question.created_by === user.id;
   return { question, canAddOption, canManage };

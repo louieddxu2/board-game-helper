@@ -4,7 +4,6 @@ import type { UncertainRulePoll } from '../../src/shared/types';
 import { requireRole, requireUser, type AppVariables } from '../auth';
 import { getDatabase } from '../data/database';
 import { addPollOption, archivePollOption, readPollAccess, readPollOptions, setPollVote } from '../data/uncertainRulePoll';
-import { toUncertainRule } from '../data/uncertainRuleRecord';
 import type { RouteEnv } from '../env';
 import { now } from '../utils';
 import { setNoCache } from './shared';
@@ -24,8 +23,6 @@ uncertainRulePolls.get(path, requireUser, async (c) => {
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   const { question, canAddOption, canManage } = access;
   const poll: UncertainRulePoll = {
-    rule: toUncertainRule(question),
-    game: { slug: question.game_slug, displayName: question.game_name },
     ...await readPollOptions(db, question.id, user.id),
     canAddOption,
     canManage,
@@ -56,20 +53,6 @@ uncertainRulePolls.put(`${path}/vote`, requireUser, async (c) => {
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   const result = await setPollVote(db, access.question.id, user.id, parsed.data.previousOptionId, parsed.data.optionId);
   return result ? c.json(result) : c.json({ error: 'poll_vote_conflict' }, 409);
-});
-
-const sharingSchema = z.object({ shared: z.boolean() });
-uncertainRulePolls.patch(`${path}/sharing`, requireRole('admin'), async (c) => {
-  const parsed = sharingSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'invalid_poll_sharing' }, 400);
-  const db = getDatabase(c);
-  const access = await readPollAccess(db, c.req.param('ruleId'), c.get('user')!);
-  if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
-  const { shared } = parsed.data;
-  if (shared && access.question.game_visibility !== 'public') return c.json({ error: 'poll_game_hidden' }, 409);
-  await db.statement('UPDATE uncertain_rules SET poll_shared = ? WHERE id = ? AND poll_shared <> ?')
-    .bind(Number(shared), access.question.id, Number(shared)).run();
-  return c.json({ shared });
 });
 
 const archiveSchema = z.object({ archived: z.boolean() });

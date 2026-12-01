@@ -5,14 +5,11 @@ INSERT OR IGNORE INTO public_tag_catalog_clock (id, current_version) VALUES (1, 
 INSERT OR IGNORE INTO attribute_catalog_clock (id, current_version) VALUES (1, 0);
 UPDATE attribute_online_progress SET model_version = 'glicko-rd-v3' WHERE id = 1;
 
--- Signed-in member and editor for the real poll Worker and browser flow. Fixture sessions only.
+-- Signed-in member for the real Worker’s private-question permission check.
 INSERT INTO users (id, google_sub, email, email_normalized, created_at, last_login_at) VALUES
-  ('core-poll-member', 'core-poll-member', 'poll-member@example.invalid', 'poll-member@example.invalid', 1, 1),
-  ('core-poll-editor', 'core-poll-editor', 'poll-editor@example.invalid', 'poll-editor@example.invalid', 1, 1);
-INSERT INTO user_roles (user_id, role, granted_at) VALUES ('core-poll-editor', 'editor', 1);
+  ('core-poll-member', 'core-poll-member', 'poll-member@example.invalid', 'poll-member@example.invalid', 1, 1);
 INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES
-  ('3ca2ed1494dcf50ff7117f6dd4c1dfd778b6526497fa273f0a5ce996645425f6', 'core-poll-member', 1, 4102444800000, 1),
-  ('840c79827ce11ecb1c41d399e4e290e62753878e3b65659c88a5de545a6b02d1', 'core-poll-editor', 1, 4102444800000, 1);
+  ('3ca2ed1494dcf50ff7117f6dd4c1dfd778b6526497fa273f0a5ce996645425f6', 'core-poll-member', 1, 4102444800000, 1);
 
 -- A schema-only export has no active game snapshot. Start from an empty real
 -- snapshot; submissions then publish their normal versioned catalog deltas.

@@ -12,7 +12,6 @@ export interface UncertainRuleRow {
   checked_at: number | null;
   created_at: number;
   updated_at: number;
-  poll_shared: number;
 }
 
 const parseList = <T>(json: string | null): T[] => {
@@ -35,6 +34,5 @@ export const toUncertainRule = (row: UncertainRuleRow): UncertainRule => {
     checkedAt: row.checked_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    ...(row.poll_shared ? { pollShared: true } : {}),
   };
 };

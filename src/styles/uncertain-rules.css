@@ -31,8 +31,6 @@
 
 .uncertain-poll { display: grid; gap: 12px; min-width: 0; }
 .uncertain-rule-item > .uncertain-poll { margin: 4px 0 4px 26px; }
-.uncertain-poll-heading { display: grid; gap: 8px; }
-.uncertain-poll-heading > * { margin: 0; overflow-wrap: anywhere; }
 .uncertain-poll-options { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .uncertain-poll-option { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .uncertain-poll-option.is-selected { border-color: var(--green); }

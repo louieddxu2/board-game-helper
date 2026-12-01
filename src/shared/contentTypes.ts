@@ -116,7 +116,6 @@ export interface UncertainRule {
   checkedAt: number | null;
   createdAt: number;
   updatedAt: number;
-  pollShared?: boolean;
 }
 
 export interface UncertainRuleOption {
@@ -127,8 +126,6 @@ export interface UncertainRuleOption {
 }
 
 export interface UncertainRulePoll {
-  rule: UncertainRule;
-  game: { slug: string; displayName: string };
   options: UncertainRuleOption[];
   myOptionId: string | null;
   canAddOption: boolean;

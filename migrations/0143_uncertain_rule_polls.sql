@@ -1,5 +1,3 @@
-ALTER TABLE uncertain_rules ADD COLUMN poll_shared INTEGER NOT NULL DEFAULT 0 CHECK (poll_shared IN (0, 1));
-
 CREATE TABLE uncertain_rule_options (
   question_id TEXT NOT NULL REFERENCES uncertain_rules(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
