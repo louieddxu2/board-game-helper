@@ -61,6 +61,12 @@ for (const mobile of [true, false]) {
         const linkTop = (await link.boundingBox())!.y;
         expect(before).toBeGreaterThan(100);
         await activate(link);
+        if (mobile) {
+          await expect(page).toHaveURL(new URL(startUrl, page.url()).href);
+          const preview = page.getByRole('region', { name: '關聯規則：起始手牌' });
+          await expect(preview).toBeVisible();
+          await activate(preview.getByRole('link', { name: '前往規則' }));
+        }
         await expect(page).toHaveURL(new RegExp(`#rule-${game.ruleIds[0]}$`));
         await expect(targetCard).toHaveClass('rule-card');
         await expect(sourceCard).toHaveClass('rule-card-compact');

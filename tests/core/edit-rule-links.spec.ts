@@ -139,11 +139,12 @@ test.describe('mobile rule editor', () => {
     const details = editor.getByRole('textbox', { name: '補充說明' });
     await details.tap();
     await expect(details).toBeFocused();
-    const documentScroll = await page.evaluate(() => window.scrollY);
-    await page.evaluate(() => {
+    const documentScroll = await page.evaluate(() => {
+      const scrollBeforeResize = window.scrollY;
       const viewport = window.visualViewport!;
       Object.defineProperties(viewport, { offsetTop: { configurable: true, value: 44 }, height: { configurable: true, value: 320 } });
       viewport.dispatchEvent(new Event('resize'));
+      return scrollBeforeResize;
     });
     await expect.poll(() => details.evaluate(input => {
       const box = input.getBoundingClientRect();
