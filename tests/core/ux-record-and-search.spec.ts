@@ -85,7 +85,7 @@ for (const mobile of [true, false]) {
       await page.keyboard.insertText('怎麼補牌？');
       await activate(add);
       await expect(question).toBeFocused();
-      const tableRuling = page.getByRole('textbox', { name: '我們這桌先這樣玩' });
+      const tableRuling = page.getByRole('textbox', { name: '我傾向這樣玩' });
       await activate(tableRuling);
       await page.keyboard.insertText('同分就平分獎勵');
       await activate(add);
@@ -113,6 +113,7 @@ for (const mobile of [true, false]) {
       ]);
       expect(saves).toHaveLength(1);
       await expect(page).toHaveURL(`/games/${encodeURIComponent(game.gameSlug)}`);
+      await expect(page.getByText('我傾向這樣玩：同分就平分獎勵')).toBeVisible();
     });
 
     test('reopens a clean comparison and shows an unfiltered one-rule game after switching', { tag: '@ui' }, async ({ page }) => {

@@ -58,15 +58,18 @@ test('marking a question looked up shows the returned date', async () => {
 
 test('editing a question saves every setting it carries', async () => {
   const user = userEvent.setup();
-  mocks.update.mockResolvedValue({ uncertainRule: { ...rule('b', '平手怎麼算？', null), playerCounts: [2], details: '兩人局' } });
+  const questionWithPreference = { ...rule('b', '平手怎麼算？', null), tableRuling: '平分' };
+  mocks.list.mockResolvedValue({ uncertainRules: [questionWithPreference] });
+  mocks.update.mockResolvedValue({ uncertainRule: { ...questionWithPreference, playerCounts: [2], details: '兩人局' } });
   renderDialog();
-  await screen.findByText('平手怎麼算？');
+  expect(await screen.findByText('我傾向這樣玩：平分')).toBeInTheDocument();
   await user.click(within(item('平手怎麼算？')).getByRole('button', { name: '編輯' }));
   const question = screen.getByLabelText(/不確定的問題/);
   expect(question).toHaveFocus();
+  expect(screen.getByRole('textbox', { name: '我傾向這樣玩' })).toHaveValue('平分');
   await user.type(screen.getByLabelText('補充說明'), '兩人局');
   await user.click(screen.getByRole('button', { name: '儲存' }));
-  expect(mocks.update).toHaveBeenCalledWith('g1', 'b', { question: '平手怎麼算？', tableRuling: '', details: '兩人局', categories: [], playerCounts: [], editionNotes: [] });
+  expect(mocks.update).toHaveBeenCalledWith('g1', 'b', { question: '平手怎麼算？', tableRuling: '平分', details: '兩人局', categories: [], playerCounts: [], editionNotes: [] });
   expect(await screen.findByText('2 人')).toBeInTheDocument();
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { UncertainRuleFields, uncertainRuleInput, type UncertainRuleDraft } from '../components/UncertainRuleFields';
+import { UNCERTAIN_RULE_PREFERENCE_LABEL, UncertainRuleFields, uncertainRuleInput, type UncertainRuleDraft } from '../components/UncertainRuleFields';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { buildUncertainRuleAiPrompt, buildUncertainRulePost } from '../lib/uncertainRulePost';
@@ -86,7 +86,7 @@ export const UncertainRulesPanel = ({ game }: { game: GameDetail }) => {
         <label className="uncertain-rule-pick">
           <input type="checkbox" checked={selected.has(rule.id)} onChange={() => toggleSelected(rule.id)} />
           <span><strong>{rule.question}</strong>
-            {rule.tableRuling && <small>先這樣玩：{rule.tableRuling}</small>}
+            {rule.tableRuling && <small>{UNCERTAIN_RULE_PREFERENCE_LABEL}：{rule.tableRuling}</small>}
             {rule.details && <small>{rule.details}</small>}
             {settingsLabel(rule) && <small className="uncertain-rule-settings">{settingsLabel(rule)}</small>}
             <small className={rule.checkedAt === null ? 'uncertain-rule-status unchecked' : 'uncertain-rule-status'}>{checkStatusLabel(rule)}</small>

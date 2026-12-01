@@ -15,7 +15,7 @@ test('several questions become one numbered post under the English name', () => 
     'We searched BGG but could not find an answer.',
     '',
     'Q1. 能啟動兩次嗎？',
-    'How we played it for now: 不行',
+    "I'm leaning toward playing it this way: 不行",
     '',
     'Q2. 平手怎麼算？',
     '',

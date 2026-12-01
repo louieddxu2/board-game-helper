@@ -40,7 +40,7 @@ test('from a game page it records the question under that game with its settings
   renderPage('/add?game=seize-the-bean');
   expect(await screen.findByDisplayValue('柏林咖啡館')).toBeInTheDocument();
   await user.type(screen.getByLabelText(/不確定的問題/), '平手怎麼算？');
-  await user.type(screen.getByLabelText('我們這桌先這樣玩'), '平分');
+  await user.type(screen.getByLabelText('我傾向這樣玩'), '平分');
   await user.click(screen.getByRole('checkbox', { name: '已查過BGG無答案' }));
   await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
   expect(mocks.create).toHaveBeenCalledWith({ gameId: 'g1' }, [{

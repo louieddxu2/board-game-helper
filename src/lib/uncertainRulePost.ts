@@ -7,7 +7,7 @@ export interface UncertainRulePostGame {
 
 /**
  * One BoardGameGeek forum post asking a game's selected uncertain rules as Q1, Q2, ….
- * The fixed frame is English already; only the questions and table rulings still need translating.
+ * The fixed frame is English already; only the questions and suggested ways to play still need translating.
  */
 export function buildUncertainRulePost(game: UncertainRulePostGame, rules: UncertainRule[]) {
   const name = game.englishName?.trim() || game.displayName.trim();
@@ -22,7 +22,7 @@ export function buildUncertainRulePost(game: UncertainRulePostGame, rules: Uncer
   ];
   rules.forEach((rule, index) => {
     lines.push('', `${plural ? `Q${index + 1}. ` : 'Q. '}${rule.question.trim()}`);
-    if (rule.tableRuling?.trim()) lines.push(`How we played it for now: ${rule.tableRuling.trim()}`);
+    if (rule.tableRuling?.trim()) lines.push(`I'm leaning toward playing it this way: ${rule.tableRuling.trim()}`);
   });
   lines.push('', 'Thanks for any help!');
   return lines.join('\n');

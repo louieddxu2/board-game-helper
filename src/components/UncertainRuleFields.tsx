@@ -14,6 +14,7 @@ export interface UncertainRuleDraft {
 }
 
 export const EMPTY_UNCERTAIN_RULE_DRAFT: UncertainRuleDraft = { question: '', tableRuling: '', details: '', categories: [], playerCounts: [], editionNotes: [] };
+export const UNCERTAIN_RULE_PREFERENCE_LABEL = '我傾向這樣玩';
 
 /** The trimmed request body for a draft; empty lists are sent so an edit can clear them. */
 export const uncertainRuleInput = (draft: UncertainRuleDraft) => ({
@@ -42,7 +43,7 @@ export const UncertainRuleFields = ({ value, onChange, editionOptions, variants,
       aria-invalid={questionError ? true : undefined} aria-describedby={questionError ? errorId : undefined}
       value={value.question} onChange={(event) => set({ question: event.target.value })} /></label>
     {questionError && <p id={errorId} className="form-error uncertain-question-error" role="alert">{questionError}</p>}
-    <label>我們這桌先這樣玩<textarea rows={2} maxLength={2000} value={value.tableRuling} onChange={(event) => set({ tableRuling: event.target.value })} /></label>
+    <label>{UNCERTAIN_RULE_PREFERENCE_LABEL}<textarea rows={2} maxLength={2000} value={value.tableRuling} onChange={(event) => set({ tableRuling: event.target.value })} /></label>
     <label>補充說明<textarea rows={2} maxLength={5000} value={value.details} onChange={(event) => set({ details: event.target.value })} /></label>
     <RuleCategoryInput value={value.categories} onChange={(categories) => set({ categories })} />
     <PlayerCountInput value={value.playerCounts} onChange={(playerCounts) => set({ playerCounts })} />
