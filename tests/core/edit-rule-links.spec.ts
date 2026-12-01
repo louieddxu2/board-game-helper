@@ -139,8 +139,21 @@ test.describe('mobile rule editor', () => {
     const details = editor.getByRole('textbox', { name: '補充說明' });
     await details.tap();
     await expect(details).toBeFocused();
-    const documentScroll = await page.evaluate(() => {
-      const scrollBeforeResize = window.scrollY;
+    const documentScroll = await page.evaluate(async () => {
+      // Browser scrolling can still be finishing after focus and history traversal.
+      // Measure only the scroll caused by the synthetic keyboard resize.
+      const scrollBeforeResize = await new Promise<number>(resolve => {
+        let previous = window.scrollY;
+        let stableFrames = 0;
+        const tick = () => {
+          const current = window.scrollY;
+          stableFrames = current === previous ? stableFrames + 1 : 0;
+          previous = current;
+          if (stableFrames >= 6) resolve(current);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
       const viewport = window.visualViewport!;
       Object.defineProperties(viewport, { offsetTop: { configurable: true, value: 44 }, height: { configurable: true, value: 320 } });
       viewport.dispatchEvent(new Event('resize'));
