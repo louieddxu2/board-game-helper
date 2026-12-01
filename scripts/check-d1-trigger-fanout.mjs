@@ -80,7 +80,7 @@ const unsafeDeletes = (db, sql, origin) => {
 const historyTables = [
   'attribute_vote_responses', 'attribute_comparisons', 'attribute_ratings',
   'attribute_pair_stats', 'attribute_vote_events', 'rule_revisions',
-  'legacy_import_rows',
+  'legacy_import_rows', 'uncertain_rule_votes',
 ];
 const historyRead = new RegExp('\\b(?:FROM|JOIN)\\s+(?:"|\\x60|\\[)?(' + historyTables.join('|') + ')\\b', 'iu');
 

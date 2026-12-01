@@ -1,53 +1,18 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { MAX_UNCERTAIN_RULES_PER_RECORD, RULE_CATEGORIES, type RuleCategory, type UncertainGameSummary, type UncertainRule } from '../../src/shared/types';
+import { MAX_UNCERTAIN_RULES_PER_RECORD, RULE_CATEGORIES, type UncertainGameSummary } from '../../src/shared/types';
 import { requireRole, type AppVariables } from '../auth';
 import type { RouteEnv } from '../env';
 import { getDatabase } from '../data/database';
 import { findOrCreateGameByName } from '../data/uncertainRuleGame';
+import { toUncertainRule, type UncertainRuleRow } from '../data/uncertainRuleRecord';
 import { createId, now } from '../utils';
 import { setNoCache } from './shared';
 
-// 不確定的桌遊規則 is the site owner's private question list for now, so every route is admin-only.
+// Administrative question list and recording. Trial participation uses a separate, per-question route.
 const uncertainRulesRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
-interface UncertainRuleRow {
-  id: string;
-  game_id: string;
-  question: string;
-  table_ruling: string | null;
-  details: string | null;
-  categories_json: string | null;
-  player_counts_json: string | null;
-  edition_notes_json: string | null;
-  checked_at: number | null;
-  created_at: number;
-  updated_at: number;
-}
-
-const parseList = <T>(json: string | null): T[] => {
-  try { const value = json ? JSON.parse(json) : []; return Array.isArray(value) ? value : []; } catch { return []; }
-};
 const listJson = (values: unknown[] | undefined) => values?.length ? JSON.stringify(values) : null;
-
-const toUncertainRule = (row: UncertainRuleRow): UncertainRule => {
-  const categories = parseList<RuleCategory>(row.categories_json);
-  const playerCounts = parseList<number>(row.player_counts_json);
-  const editionNotes = parseList<string>(row.edition_notes_json);
-  return {
-    id: row.id,
-    gameId: row.game_id,
-    question: row.question,
-    ...(row.table_ruling ? { tableRuling: row.table_ruling } : {}),
-    ...(row.details ? { details: row.details } : {}),
-    ...(categories.length ? { categories } : {}),
-    ...(playerCounts.length ? { playerCounts } : {}),
-    ...(editionNotes.length ? { editionNotes } : {}),
-    checkedAt: row.checked_at ?? null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-};
 
 // The optional settings mirror a recorded rule's (docs/rule-list-import.md).
 const fields = {
@@ -86,7 +51,7 @@ const updateSchema = z.object({
 }).refine((value) => Object.keys(value).length > 0, 'empty_update');
 
 const COLUMNS = 'id, game_id, question, table_ruling, details, categories_json, player_counts_json, edition_notes_json, checked_at, created_at, updated_at';
-const SELECT = `SELECT ${COLUMNS} FROM uncertain_rules`;
+const SELECT = `SELECT ${COLUMNS}, poll_shared FROM uncertain_rules`;
 const uniqueSorted = (values: number[] | undefined) => values && Array.from(new Set(values)).sort((a, b) => a - b);
 
 // The game list's uncertain column: every game with uncertain rules, including games that have no
@@ -144,6 +109,7 @@ uncertainRulesRoutes.post('/api/uncertain-rules', requireRole('admin'), async (c
     // Distinct times keep the record's order, since a game's list is ordered by creation.
     created_at: timestamp + index,
     updated_at: timestamp + index,
+    poll_shared: 0,
   }));
   await getDatabase(c).batch([
     ...resolved.statements,
@@ -173,11 +139,19 @@ uncertainRulesRoutes.patch('/api/games/:id/uncertain-rules/:ruleId', requireRole
     checked_at: input.checked === undefined ? current.checked_at : input.checked ? timestamp : null,
     updated_at: timestamp,
   };
-  await db.statement(`UPDATE uncertain_rules SET question = ?, table_ruling = ?, details = ?, categories_json = ?, player_counts_json = ?,
-      edition_notes_json = ?, checked_at = ?, updated_at = ? WHERE id = ?`)
-    .bind(updated.question, updated.table_ruling, updated.details, updated.categories_json, updated.player_counts_json,
-      updated.edition_notes_json, updated.checked_at, updated.updated_at, updated.id).run();
-  return c.json({ uncertainRule: toUncertainRule(updated) });
+  try {
+    const saved = await db.statement(`UPDATE uncertain_rules SET question = ?,
+        table_ruling = CASE WHEN ? THEN ? ELSE table_ruling END, details = ?, categories_json = ?, player_counts_json = ?,
+        edition_notes_json = ?, checked_at = ?, updated_at = ? WHERE id = ? AND game_id = ? RETURNING ${COLUMNS}, poll_shared`)
+      .bind(updated.question, Number(input.tableRuling !== undefined), updated.table_ruling, updated.details, updated.categories_json,
+        updated.player_counts_json, updated.edition_notes_json, updated.checked_at, updated.updated_at, updated.id, updated.game_id)
+      .first<UncertainRuleRow>();
+    if (!saved) return c.json({ error: 'uncertain_rule_not_found' }, 404);
+    return c.json({ uncertainRule: toUncertainRule(saved) });
+  } catch (error) {
+    if (String(error).includes('uncertain_original_has_votes')) return c.json({ error: 'uncertain_original_has_votes' }, 409);
+    throw error;
+  }
 });
 
 uncertainRulesRoutes.delete('/api/games/:id/uncertain-rules/:ruleId', requireRole('admin'), async (c) => {

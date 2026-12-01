@@ -28,3 +28,18 @@
 .uncertain-rule-editor .uncertain-rule-fields.rule-input-fields > .player-count-input legend { padding-left: 0; }
 .uncertain-entry-fields { display: grid; gap: 4px; min-width: 0; }
 .uncertain-question-error { margin: 0; }
+
+.uncertain-poll { display: grid; gap: 12px; min-width: 0; }
+.uncertain-rule-item > .uncertain-poll { margin: 4px 0 4px 26px; }
+.uncertain-poll-heading { display: grid; gap: 8px; }
+.uncertain-poll-heading > * { margin: 0; overflow-wrap: anywhere; }
+.uncertain-poll-options { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.uncertain-poll-option { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.uncertain-poll-option.is-selected { border-color: var(--green); }
+.uncertain-poll-statement { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.uncertain-poll-statement small { margin-inline-start: 8px; color: var(--muted); }
+.uncertain-poll-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.uncertain-poll-actions .button { min-height: 40px; height: auto; padding: 6px 10px; }
+.uncertain-poll-actions .button span { margin-inline-start: 4px; white-space: nowrap; }
+.uncertain-poll-form, .uncertain-poll-form label { display: grid; gap: 6px; }
+.uncertain-poll-form textarea { width: 100%; }

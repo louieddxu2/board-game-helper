@@ -28,6 +28,7 @@ import { contributionRoutes } from './routes/contributions';
 import { attributesRoutes } from './routes/attributes';
 import { sitemapRoutes } from './routes/sitemap';
 import { uncertainRulesRoutes } from './routes/uncertainRules';
+import { uncertainRulePolls } from './routes/uncertainRulePolls';
 
 const app = new Hono<{ Bindings: Env; Variables: any }>();
 
@@ -220,6 +221,7 @@ app.route('/', contributionRoutes);
 app.route('/', attributesRoutes);
 app.route('/', sitemapRoutes);
 app.route('/', uncertainRulesRoutes);
+app.route('/', uncertainRulePolls);
 
 const scheduled = async (controller: { scheduledTime: number }, env: Pick<Env, 'DB'>) => {
   const db = createDatabase(env);

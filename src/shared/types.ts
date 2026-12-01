@@ -6,6 +6,7 @@ export type { AccountDeletionSummary, GameCatalogChange, GameCatalogChangesPaylo
 export { GAME_EXTERNAL_RESOURCE_CATEGORIES, MAX_UNCERTAIN_RULES_PER_RECORD } from './contentTypes';
 
 export type { GameDetail, GameExternalResource, GameExternalResourceCategory, HomeIDPayload, HomePayload, HomeRecentGame, PublicTagCatalogChange, PublicTagCatalogChangesPayload, PublicTagCatalogPayload, RuleCard, RuleContributor, RuleRevision, TagSelection, TagSummary, UncertainGameSummary, UncertainRule } from './contentTypes';
+export type { UncertainRuleOption, UncertainRulePoll, UncertainRuleVoteResult } from './contentTypes';
 export { FLOW_STAGES, RULE_CATEGORIES, RULE_CATEGORY_LABELS } from './ruleTypes';
 
 export type { ContributionReviewStatus, FlowStage, RuleCategory, UserRole } from './ruleTypes';

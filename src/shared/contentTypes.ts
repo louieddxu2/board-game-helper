@@ -116,6 +116,28 @@ export interface UncertainRule {
   checkedAt: number | null;
   createdAt: number;
   updatedAt: number;
+  pollShared?: boolean;
+}
+
+export interface UncertainRuleOption {
+  id: string;
+  statement: string;
+  archived: boolean;
+  voteCount: number;
+}
+
+export interface UncertainRulePoll {
+  rule: UncertainRule;
+  game: { slug: string; displayName: string };
+  options: UncertainRuleOption[];
+  myOptionId: string | null;
+  canAddOption: boolean;
+  canManage: boolean;
+}
+
+export interface UncertainRuleVoteResult {
+  myOptionId: string | null;
+  counts: Array<Pick<UncertainRuleOption, 'id' | 'voteCount'>>;
 }
 
 /** One game's uncertain rules, counted for the game list (admin-only). */

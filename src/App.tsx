@@ -38,6 +38,7 @@ const router = createBrowserRouter([
     { index: true, lazy: async () => ({ Component: (await import('./pages/HomePage')).HomePage }) },
     { path: 'add', lazy: async () => ({ Component: (await import('./pages/AddRoute')).AddRoute }) },
     { path: 'games/:identifier', lazy: async () => ({ Component: (await import('./pages/GamePage')).GamePage }) },
+    { path: 'questions/:ruleId', lazy: async () => ({ Component: (await import('./pages/UncertainRulePollPage')).UncertainRulePollPage }) },
     { path: 'login', lazy: async () => ({ Component: (await import('./pages/LoginPage')).LoginPage }) },
     { path: 'account', lazy: async () => ({ Component: (await import('./pages/AccountPage')).AccountPage }) },
     { path: 'catalog', lazy: async () => ({ Component: (await import('./pages/CatalogPage')).CatalogPage }) },

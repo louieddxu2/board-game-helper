@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UNCERTAIN_RULE_PREFERENCE_LABEL, UncertainRuleFields, uncertainRuleInput, type UncertainRuleDraft } from '../components/UncertainRuleFields';
+import { UncertainRulePollPanel } from '../components/UncertainRulePollPanel';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { buildUncertainRuleAiPrompt, buildUncertainRulePost } from '../lib/uncertainRulePost';
+import { ApiError } from '../lib/api';
 import { collectEditionOptions } from '../lib/editionOptions';
 import { uncertainRulesApi } from '../lib/uncertainRulesApi';
 import { RULE_CATEGORY_LABELS, type GameDetail, type UncertainRule } from '../shared/types';
@@ -32,6 +34,7 @@ export const UncertainRulesPanel = ({ game }: { game: GameDetail }) => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<UncertainRule>();
   const [busyId, setBusyId] = useState<string>();
+  const [openPollId, setOpenPollId] = useState<string>();
 
   const load = () => {
     setLoadFailed(false);
@@ -93,11 +96,14 @@ export const UncertainRulesPanel = ({ game }: { game: GameDetail }) => {
           </span>
         </label>
         <div className="uncertain-rule-actions">
+          <button type="button" className="text-action" aria-expanded={openPollId === rule.id}
+            onClick={() => setOpenPollId((current) => current === rule.id ? undefined : rule.id)}>玩法投票</button>
           <button type="button" className="text-action" disabled={busyId === rule.id} onClick={() => void setChecked(rule, true)}>{rule.checkedAt === null ? '已查過BGG無答案' : '重新查過BGG'}</button>
           {rule.checkedAt !== null && <button type="button" className="text-action" disabled={busyId === rule.id} onClick={() => void setChecked(rule, false)}>改回沒查過BGG</button>}
           <button type="button" className="text-action" disabled={busyId === rule.id} onClick={() => setEditing(rule)}>編輯</button>
           <button type="button" className="danger-link" disabled={busyId === rule.id} onClick={() => void remove(rule)}>刪除</button>
         </div>
+        {openPollId === rule.id && <UncertainRulePollPanel ruleId={rule.id} />}
       </div>)}
     </div>
     {editing && <UncertainRuleEditor game={game} rule={editing} onClose={() => setEditing(undefined)}
@@ -118,7 +124,10 @@ const UncertainRuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetai
     if (!draft.question.trim()) return;
     setSaving(true);
     try { onSaved((await uncertainRulesApi.update(game.id, rule.id, uncertainRuleInput(draft))).uncertainRule); }
-    catch { showToast('儲存失敗，請稍後再試。', 'error'); }
+    catch (error) {
+      const locked = error instanceof ApiError && error.code === 'uncertain_original_has_votes';
+      showToast(locked ? '原有玩法已有投票。若玩法不同，請新增另一個選項。' : '儲存失敗，請稍後再試。', 'error');
+    }
     finally { setSaving(false); }
   };
   return <div className="modal-backdrop uncertain-rule-editor-backdrop" role="presentation">
