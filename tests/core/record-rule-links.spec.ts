@@ -130,6 +130,7 @@ for (const mobile of [true, false]) {
       await expect(renderedLink).toBeVisible();
       await expect(renderedLink).toHaveCSS('text-decoration-style', 'wavy');
       await activate(renderedLink);
+      await page.getByRole('region', { name: '關聯規則：Town Hall' }).getByRole('link', { name: '前往規則' }).tap();
       await expect(page).toHaveURL(new RegExp(`#rule-${game.ruleIds[0]}$`, 'u'));
       await expect(page.locator(`[id="rule-${game.ruleIds[0]}"]`)).toHaveClass('rule-card');
 

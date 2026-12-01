@@ -273,8 +273,10 @@ export const GamePage = () => {
           searchPattern={filters.matches?.get(rule)}
           gameName={game.displayName}
           showGameContext={false}
-          ruleLinkHref={(targetRuleId) => game.rules.some(target => target.id === targetRuleId && target.status === 'published')
-            ? `/games/${encodeURIComponent(game.slug)}#rule-${encodeURIComponent(targetRuleId)}` : undefined}
+          ruleLinkTarget={(targetRuleId) => {
+            const target = game.rules.find(item => item.id === targetRuleId && item.status === 'published');
+            return target ? { rule: target, href: `/games/${encodeURIComponent(game.slug)}#rule-${encodeURIComponent(targetRuleId)}` } : undefined;
+          }}
           onRuleLinkNavigate={rememberReading}
           onToggleExpanded={toggleExpanded}
           onTagClick={toggleTag}

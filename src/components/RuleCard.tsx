@@ -10,6 +10,7 @@ import { RuleCardSource } from './RuleCardSource';
 import { buildRuleShareText, copyRuleContent } from '../lib/ruleClipboard';
 import { useWrappedTitle } from './useWrappedTitle';
 import { useTagsOwnRow } from './useTagsOwnRow';
+import type { RelatedRuleTarget } from './useRelatedRulePreview';
 
 export interface RuleCardProps {
   rule: RuleCardType;
@@ -29,7 +30,7 @@ export interface RuleCardProps {
   previewLines?: number;
   /** Leaves the game name to the surrounding game tabs; a link that appears on keyboard focus still opens the rule. */
   hideTitle?: boolean;
-  ruleLinkHref?: (targetRuleId: string) => string | undefined;
+  ruleLinkTarget?: (targetRuleId: string) => RelatedRuleTarget | undefined;
   onRuleLinkNavigate?: () => void;
 }
 
@@ -56,7 +57,7 @@ export const RuleCard = ({
   onToggleImportance,
   previewLines,
   hideTitle = false,
-  ruleLinkHref,
+  ruleLinkTarget,
   onRuleLinkNavigate,
 }: RuleCardProps) => {
   const navigate = useNavigate();
@@ -215,7 +216,7 @@ export const RuleCard = ({
 
       </div>}
 
-      <RuleCardBody rule={rule} searchPattern={searchPattern} previewLines={previewLines} toggleProps={expandedTextToggleProps} ruleLinkHref={ruleLinkHref} onRuleLinkNavigate={onRuleLinkNavigate} onCollapse={onToggleExpanded} />
+      <RuleCardBody rule={rule} searchPattern={searchPattern} previewLines={previewLines} toggleProps={expandedTextToggleProps} ruleLinkTarget={ruleLinkTarget} onRuleLinkNavigate={onRuleLinkNavigate} onCollapse={onToggleExpanded} />
 
       {/* 第五行：來源與右下角操作按鈕 */}
       <div className="rule-card-footer">

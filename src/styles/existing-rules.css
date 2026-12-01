@@ -44,6 +44,26 @@ button.rule-link-candidate-text { cursor: pointer; }
 .rule-link-establish > svg { width: 14px; height: 14px; }
 .rule-statement-link { color: var(--green); }
 
+.related-rule-preview {
+  position: fixed; z-index: 65; display: flex; flex-direction: column; visibility: hidden;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--white);
+  box-shadow: 0 5px 20px #17332b20; color: var(--ink);
+}
+.related-rule-preview::before, .related-rule-preview::after { content: ''; position: absolute; left: var(--rule-preview-tip); }
+/* A narrow hit area over the tip lets a mouse cross from the term into the card. */
+.related-rule-preview::before { width: 24px; height: 9px; transform: translateX(-50%); }
+.related-rule-preview[data-side="above"]::before { bottom: -9px; }
+.related-rule-preview[data-side="below"]::before { top: -9px; }
+.related-rule-preview::after { width: 9px; height: 9px; background: var(--white); transform: translateX(-50%) rotate(45deg); pointer-events: none; }
+.related-rule-preview[data-side="above"]::after { bottom: -5px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.related-rule-preview[data-side="below"]::after { top: -5px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.related-rule-preview-body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 12px 14px; font-size: 14px; line-height: 1.55; }
+.related-rule-preview-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.related-rule-preview-body section { margin-top: 10px; }
+.related-rule-preview-body h3 { margin: 0 0 2px; color: var(--muted); font-size: 12px; }
+.related-rule-preview > footer { flex: none; display: flex; justify-content: flex-end; padding: 0 10px; border-top: 1px solid var(--line); background: transparent; }
+.related-rule-preview > footer a { display: inline-flex; align-items: center; padding: 0 4px; color: var(--green); font-size: 13px; font-weight: 700; }
+
 /* The side panel over the record form: 85% of a phone's width, 380px on wider screens.
    Vertical scrolling and pinch zoom stay native; a sideways swipe is left to the close gesture. */
 .existing-rules-layer { --existing-rules-motion: 220ms cubic-bezier(.22, .61, .36, 1); position: fixed; inset: 0; z-index: 110; overflow: clip; }
