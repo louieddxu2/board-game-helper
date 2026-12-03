@@ -19,7 +19,7 @@ uncertainRulePolls.use(`${path}/*`, async (c, next) => {
 uncertainRulePolls.get(path, requireUser, async (c) => {
   const db = getDatabase(c);
   const user = c.get('user')!;
-  const access = await readPollAccess(db, c.req.param('ruleId'), user);
+  const access = await readPollAccess(db, c.req.param('ruleId'), user, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1');
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   const { question, canAddOption, canManage } = access;
   const poll: UncertainRulePoll = {
@@ -35,7 +35,7 @@ uncertainRulePolls.post(`${path}/options`, requireUser, async (c) => {
   const parsed = optionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid_poll_option' }, 400);
   const db = getDatabase(c);
-  const access = await readPollAccess(db, c.req.param('ruleId'), c.get('user')!);
+  const access = await readPollAccess(db, c.req.param('ruleId'), c.get('user')!, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1');
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   if (!access.canAddOption) return c.json({ error: 'forbidden' }, 403);
   const option = await addPollOption(db, access.question.id, parsed.data.id, parsed.data.statement, now());
@@ -49,7 +49,7 @@ uncertainRulePolls.put(`${path}/vote`, requireUser, async (c) => {
   if (!parsed.success) return c.json({ error: 'invalid_poll_vote' }, 400);
   const db = getDatabase(c);
   const user = c.get('user')!;
-  const access = await readPollAccess(db, c.req.param('ruleId'), user);
+  const access = await readPollAccess(db, c.req.param('ruleId'), user, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1');
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   const result = await setPollVote(db, access.question.id, user.id, parsed.data.previousOptionId, parsed.data.optionId);
   return result ? c.json(result) : c.json({ error: 'poll_vote_conflict' }, 409);

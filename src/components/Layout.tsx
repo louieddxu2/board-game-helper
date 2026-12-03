@@ -43,21 +43,20 @@ export const Layout = () => {
   const addRuleHref = currentGameIdentifier ? `/add?game=${encodeURIComponent(currentGameIdentifier)}` : '/add';
   const { mode, canSwitch, setMode } = useSiteMode();
   const otherMode = mode === 'wrong' ? 'uncertain' : 'wrong';
-  // Wrong-rule drafts waiting to be sent are not the uncertain mode's business.
-  const shownPendingCount = mode === 'uncertain' ? 0 : pendingCount;
 
   useEffect(() => {
     let active = true;
     const refreshPendingCount = () => {
       if (!user) { setPendingCount(0); return; }
       void localDb.getPending(user.id).then((pending) => {
-        if (active) setPendingCount(pending.reduce((total, item) => total + item.payload.rules.length, 0));
+        if (active) setPendingCount(pending.reduce((total, item) =>
+          (item.kind === 'question') === (mode === 'uncertain') ? total + item.payload.rules.length : total, 0));
       });
     };
     refreshPendingCount();
     window.addEventListener('rules-pending-change', refreshPendingCount);
     return () => { active = false; window.removeEventListener('rules-pending-change', refreshPendingCount); };
-  }, [user?.id]);
+  }, [user?.id, mode]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -106,7 +105,7 @@ export const Layout = () => {
     <main id="main-content"><Outlet context={{ setHeaderAction }} /></main>
     {!isAddFormPage && <nav className="mobile-nav" aria-label="手機主要導覽">
       <button type="button" onClick={() => setSearchOpen(true)}><span aria-hidden="true"><NavIcon name="search" /></span><small>搜尋</small></button>
-      <NavLink to={addRuleHref} className={user ? 'mobile-primary' : undefined}><span aria-hidden="true"><NavIcon name="add" /></span><small>記錄{user && shownPendingCount ? `・待送 ${shownPendingCount}` : ''}</small></NavLink>
+      <NavLink to={addRuleHref} className={user ? 'mobile-primary' : undefined}><span aria-hidden="true"><NavIcon name="add" /></span><small>記錄{user && pendingCount ? `・待送 ${pendingCount}` : ''}</small></NavLink>
       {isAdmin && <NavLink to="/review"><span aria-hidden="true"><NavIcon name="review" /></span><small>校稿</small></NavLink>}
       <NavLink to="/catalog"><span aria-hidden="true"><NavIcon name="list" /></span><small>列表</small></NavLink>
       {realIsAdmin && <NavLink to="/admin"><span aria-hidden="true"><NavIcon name="admin" /></span><small>{adminLabel}</small></NavLink>}

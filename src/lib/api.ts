@@ -4,6 +4,7 @@ import { filterGameCatalog, isStandaloneGame } from './gameCatalog';
 import { homeContentKey } from './homeCache';
 import { withReadTimeout } from './readTimeout';
 import type { AttributeRankingBallot } from '../shared/attributeRankingBallot';
+import type { ContributionKind } from '../shared/submissionTypes';
 import { announceWriteBudgetExhausted, WRITE_BUDGET_EXHAUSTED, type WriteBudgetStatus } from './writeBudget';
 
 export class ApiError extends Error {
@@ -359,12 +360,12 @@ const home = async (onUpdated?: (data: HomePayload) => void): Promise<HomePayloa
 };
 
 export const api = {
-  session: () => uncachedRead<{ user: SessionUser | null; googleClientId: string | null; googleDriveClientId?: string | null; localDevLogin: boolean; writeBudget?: WriteBudgetStatus }>('/api/session', 'session is request-scoped authentication state'),
+  session: () => uncachedRead<{ user: SessionUser | null; googleClientId: string | null; googleDriveClientId?: string | null; localDevLogin: boolean; writeBudget?: WriteBudgetStatus; uncertainSubmissions?: boolean }>('/api/session', 'session is request-scoped authentication state'),
   account: () => uncachedRead<AccountPayload>('/api/account', 'account data is user-specific'),
   accountCreatedRules: () => uncachedRead<AccountCreatedRulesPayload>('/api/account/created-rules', 'account rule history is loaded only when expanded'),
   accountModifiedRules: () => uncachedRead<AccountModifiedRulesPayload>('/api/account/modified-rules', 'account revision history is loaded only when expanded'),
-  contributions: () => uncachedRead<ContributionsPayload>('/api/account/contributions', 'contribution quota and pending submissions are user-specific and must be current'),
-  editorContributions: () => uncachedRead<{ games: Array<{ gameId: string; pendingRuleCount: number }>; pendingGameIds: string[] }>('/api/editor/contributions', 'review queue is editor-specific'),
+  contributions: (kind: ContributionKind = 'rule') => uncachedRead<ContributionsPayload>(`/api/account/contributions${kind === 'question' ? '?kind=question' : ''}`, 'contribution quota and pending submissions are user-specific and must be current'),
+  editorContributions: (kind: ContributionKind = 'rule') => uncachedRead<{ games: Array<{ gameId: string; pendingRuleCount: number }>; pendingGameIds: string[] }>(`/api/editor/contributions${kind === 'question' ? '?kind=question' : ''}`, 'review queue is editor-specific'),
   personalHome: () => uncachedRead<PersonalHomePayload>('/api/account/home', 'favorite data is user-specific'),
   favoriteStatus: (gameId: string) => uncachedRead<{ favorite: boolean; favoriteCount: number }>(`/api/account/favorites/${encodeURIComponent(gameId)}`, 'favorite status is user-specific'),
   addFavorite: (gameId: string) => mutation<FavoriteMutationPayload>(`/api/account/favorites/${encodeURIComponent(gameId)}`, { method: 'POST', body: '{}' }),

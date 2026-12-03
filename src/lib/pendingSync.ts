@@ -1,5 +1,6 @@
 import { api } from './api';
 import { localDb } from './localDb';
+import { uncertainRulesApi } from './uncertainRulesApi';
 
 const activeFlushes = new Map<string, Promise<number>>();
 
@@ -19,6 +20,14 @@ export const flushPendingSubmissions = (userId: string): Promise<number> => {
     let synchronized = 0;
     for (const item of pendingItems) {
       try {
+        if (item.kind === 'question') {
+          const { rules, idempotencyKey, ...target } = item.payload;
+          await uncertainRulesApi.create(target, rules, idempotencyKey);
+          await localDb.clearQuestionDraft(userId, item.payload);
+          await localDb.removePending(item.id);
+          synchronized += 1;
+          continue;
+        }
         await api.submit(item.payload);
         await localDb.removePending(item.id);
         const draft = await localDb.getDraft();

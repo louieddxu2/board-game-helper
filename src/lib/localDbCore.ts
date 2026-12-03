@@ -6,6 +6,8 @@ import {
 import { applyGameCatalogChanges } from './gameCatalog';
 import type { AttributeRankingBallot } from '../shared/attributeRankingBallot';
 import type { RuleLink } from '../shared/ruleLinks';
+import type { UncertainSubmissionInput } from '../shared/submissionTypes';
+import type { QuestionDraftRecord } from './uncertainRuleDraft';
 
 export const HOUR_CACHE_FRESH_MS = 60 * 60 * 1000;
 
@@ -179,9 +181,13 @@ export interface DraftRecord {
   updatedAt: number;
 }
 
+export type PendingContribution = { id: string; userId: string; createdAt: number } & (
+  { kind?: 'rule'; payload: SubmissionInput } | { kind: 'question'; payload: UncertainSubmissionInput }
+);
+
 export interface RulesDb extends DBSchema {
-  drafts: { key: string; value: DraftRecord };
-  pending: { key: string; value: { id: string; userId: string; payload: SubmissionInput; createdAt: number } };
+  drafts: { key: string; value: DraftRecord | QuestionDraftRecord };
+  pending: { key: string; value: PendingContribution };
   cache: { key: string; value: { key: string; data: unknown; cachedAt: number; scope?: 'all' | 'collection' } };
   recentGames: { key: string; value: { id: string; slug?: string; displayName?: string; englishName?: string; viewedAt: number }; indexes: { viewedAt: number } };
   games: { key: string; value: CachedGameRow; indexes: { slug: string } };

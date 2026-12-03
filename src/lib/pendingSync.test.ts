@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from './api';
 import { localDb } from './localDb';
 import { flushPendingSubmissions } from './pendingSync';
+import { uncertainRulesApi } from './uncertainRulesApi';
 
 const payload = (id: string, statement: string) => ({ gameId: 'game-1', idempotencyKey: id, rules: [{ statement }] });
 
@@ -40,5 +41,30 @@ describe('offline submission synchronization', () => {
     release();
     await expect(Promise.all([first, second])).resolves.toEqual([0, 0]);
     expect(localDb.getPending).toHaveBeenCalledOnce();
+  });
+
+  test('retries a question with its original key and cleans up only its matching draft', async () => {
+    const question = { gameId: 'game-1', idempotencyKey: 'question-key', rules: [{ question: 'What happens on a tie?' }] };
+    vi.spyOn(localDb, 'getPending').mockResolvedValue([
+      { id: question.idempotencyKey, kind: 'question', userId: 'user-1', payload: question, createdAt: 1 },
+    ]);
+    const create = vi.spyOn(uncertainRulesApi, 'create')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ uncertainRules: [], gameSlug: 'game-1', gameCreated: false, reused: true });
+    const clear = vi.spyOn(localDb, 'clearQuestionDraft').mockResolvedValue(undefined);
+    const clearOrdinary = vi.spyOn(localDb, 'clearDraft');
+    const remove = vi.spyOn(localDb, 'removePending').mockResolvedValue(undefined);
+
+    await expect(flushPendingSubmissions('user-1')).resolves.toBe(0);
+    expect(clear).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    await expect(flushPendingSubmissions('user-1')).resolves.toBe(1);
+    expect(create.mock.calls).toEqual([
+      [{ gameId: 'game-1' }, question.rules, question.idempotencyKey],
+      [{ gameId: 'game-1' }, question.rules, question.idempotencyKey],
+    ]);
+    expect(clear).toHaveBeenCalledWith('user-1', question);
+    expect(remove).toHaveBeenCalledWith(question.idempotencyKey);
+    expect(clearOrdinary).not.toHaveBeenCalled();
   });
 });

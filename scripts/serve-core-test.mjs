@@ -10,6 +10,7 @@ const result = spawnSync(process.execPath, [
   path.resolve('node_modules', 'wrangler', 'bin', 'wrangler.js'),
   'dev', '--config', 'wrangler.core-test.jsonc', '--port', String(port),
   `--persist-to=${path.join('.wrangler', stateName)}`,
+  ...(process.env.CORE_TEST_ENABLE_UNCERTAIN_SUBMISSIONS === '1' ? ['--var', 'ENABLE_UNCERTAIN_SUBMISSIONS:1'] : []),
 ], { stdio: 'inherit', env: { ...process.env, XDG_CONFIG_HOME: path.resolve('.wrangler', 'xdg') } });
 
 process.exit(result.status ?? 1);

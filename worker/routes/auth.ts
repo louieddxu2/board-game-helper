@@ -28,6 +28,7 @@ authRoutes.get('/api/session', async (c) => {
     googleClientId: c.env.GOOGLE_CLIENT_ID ?? null,
     googleDriveClientId: c.env.GOOGLE_DRIVE_CLIENT_ID ?? null,
     localDevLogin: ['localhost', '127.0.0.1'].includes(new URL(c.req.url).hostname),
+    ...(c.env.ENABLE_UNCERTAIN_SUBMISSIONS === '1' ? { uncertainSubmissions: true } : {}),
     // Admins see the shared daily write budget on every page load (one row read).
     ...(user?.roles.includes('admin') ? { writeBudget: await queryWriteBudgetStatus(getDatabase(c)) } : {}),
   });

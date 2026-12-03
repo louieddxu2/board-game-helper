@@ -7,12 +7,13 @@ import { useSession } from '../context/SessionContext';
 import type { ContributionGameSummary, ContributionRuleSummary, ContributionsPayload } from '../shared/types';
 import zhTWCopy from '../content/zh-TW.json';
 import { loginHref } from '../lib/loginNavigation';
+import { useSiteMode } from '../hooks/useSiteMode';
 
 const editorApplicationCopy = zhTWCopy.author.editorApplication;
 
-const RuleItem = ({ rule }: { rule: ContributionRuleSummary }) => (
+const RuleItem = ({ rule, questions }: { rule: ContributionRuleSummary; questions: boolean }) => (
   <li className="contribution-item">
-    <Link to={`/games/${rule.gameSlug}#rule-${rule.id}`}><strong>{rule.gameName}</strong><span>{rule.statement}</span></Link>
+    <Link to={`/games/${rule.gameSlug}#${questions ? 'question' : 'rule'}-${rule.id}`}><strong>{rule.gameName}</strong><span>{rule.statement}</span></Link>
     <small>未審核</small>
   </li>
 );
@@ -28,6 +29,9 @@ export const ContributionsPage = () => {
   usePageTitle(sitePageTitle('投稿狀態與權限'));
   const location = useLocation();
   const { user, loading, canEdit } = useSession();
+  const questions = useSiteMode().mode === 'uncertain';
+  const recordName = questions ? '問題' : '規則';
+  const recordUnit = questions ? '題' : '條';
   const [data, setData] = useState<ContributionsPayload>();
   const [error, setError] = useState('');
 
@@ -35,11 +39,12 @@ export const ContributionsPage = () => {
     if (!user || canEdit) { setData(undefined); return; }
     let active = true;
     setError('');
-    void api.contributions().then((payload) => { if (active) setData(payload); }).catch(() => {
+    setData(undefined);
+    void (questions ? api.contributions('question') : api.contributions()).then((payload) => { if (active) setData(payload); }).catch(() => {
       if (active) setError('暫時無法讀取投稿狀態，請稍後再試。');
     });
     return () => { active = false; };
-  }, [user?.id, canEdit]);
+  }, [user?.id, canEdit, questions]);
 
   if (loading) return <section className="contributions-page narrow-page"><p className="muted">正在讀取投稿資訊…</p></section>;
   if (canEdit) return <Navigate to="/add" replace />;
@@ -59,20 +64,21 @@ export const ContributionsPage = () => {
     <header>
       <p className="eyebrow">投稿說明</p>
       <h1>投稿狀態與權限</h1>
-      <p>一般登入帳號可使用完整填寫介面投稿；投稿會公開顯示，並由 Editor 或 Admin 審核。</p>
+      <p>{questions ? '一般登入帳號可投稿不確定的規則，經 Editor 或 Admin 審核後，其他登入會員即可查看並投票。'
+        : '一般登入帳號可使用完整填寫介面投稿；投稿會公開顯示，並由 Editor 或 Admin 審核。'}</p>
     </header>
 
     {data && <section className="account-card contribution-quota">
         <h2>目前投稿額度</h2>
-        <div><strong>未審核規則 {data.quota.pendingRules} / {data.quota.ruleLimit}</strong><span>可再投稿 {data.quota.remainingRules} 條</span></div>
+        <div><strong>未審核{recordName} {data.quota.pendingRules} / {data.quota.ruleLimit}</strong><span>可再投稿 {data.quota.remainingRules} {recordUnit}</span></div>
         <div><strong>未審核遊戲 {data.quota.pendingGames} / {data.quota.gameLimit}</strong><span>可再建立 {data.quota.remainingGames} 款</span></div>
     </section>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {!data && !error && <p className="muted">正在讀取投稿狀態…</p>}
     {data && <div className="contribution-sections">
       <section className="account-card">
-        <div className="account-section-heading"><h2>未審核規則</h2><span>{pendingRules.length} 條</span></div>
-        {pendingRules.length ? <ul className="account-list">{pendingRules.map((rule) => <RuleItem key={rule.id} rule={rule} />)}</ul> : <p className="muted">目前沒有未審核規則。</p>}
+        <div className="account-section-heading"><h2>未審核{recordName}</h2><span>{pendingRules.length} {recordUnit}</span></div>
+        {pendingRules.length ? <ul className="account-list">{pendingRules.map((rule) => <RuleItem key={rule.id} rule={rule} questions={questions} />)}</ul> : <p className="muted">目前沒有未審核{recordName}。</p>}
       </section>
       <section className="account-card">
         <div className="account-section-heading"><h2>未審核遊戲</h2><span>{pendingGames.length} 款</span></div>

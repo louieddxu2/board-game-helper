@@ -1,30 +1,14 @@
 import { useId, type Ref } from 'react';
-import type { GameVariantSummary, RuleCategory } from '../shared/types';
+import type { GameVariantSummary } from '../shared/types';
+import type { UncertainRuleDraft } from '../lib/uncertainRuleDraft';
 import { EditionInput } from './EditionInput';
 import { PlayerCountInput } from './PlayerCountInput';
 import { RuleCategoryInput } from './RuleCategoryInput';
 
-export interface UncertainRuleDraft {
-  question: string;
-  tableRuling: string;
-  details: string;
-  categories: RuleCategory[];
-  playerCounts: number[];
-  editionNotes: string[];
-}
+export { uncertainRuleInput, type UncertainRuleDraft } from '../lib/uncertainRuleDraft';
 
 export const EMPTY_UNCERTAIN_RULE_DRAFT: UncertainRuleDraft = { question: '', tableRuling: '', details: '', categories: [], playerCounts: [], editionNotes: [] };
 export const UNCERTAIN_RULE_PREFERENCE_LABEL = '我傾向這樣玩';
-
-/** The trimmed request body for a draft; empty lists are sent so an edit can clear them. */
-export const uncertainRuleInput = (draft: UncertainRuleDraft) => ({
-  question: draft.question.trim(),
-  tableRuling: draft.tableRuling.trim(),
-  details: draft.details.trim(),
-  categories: draft.categories,
-  playerCounts: draft.playerCounts,
-  editionNotes: draft.editionNotes,
-});
 
 /** An uncertain rule's fields, laid out like a recorded rule's so the two pages read alike. */
 export const UncertainRuleFields = ({ value, onChange, editionOptions, variants, autoFocus = false, questionError, questionRef }: {

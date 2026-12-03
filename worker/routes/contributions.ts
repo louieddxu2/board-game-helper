@@ -9,8 +9,17 @@ const contributionRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariable
 
 contributionRoutes.get('/api/account/contributions', requireUser, async (c) => {
   const user = c.get('user')!;
+  const questions = c.req.query('kind') === 'question';
+  if (questions && c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1' && !user.roles.includes('admin')) return c.json({ error: 'forbidden' }, 403);
+  const db = getDatabase(c);
   const [rulesResult, gamesResult] = await Promise.all([
-    getDatabase(c).statement(`
+    (questions ? db.statement(`
+      SELECT r.id, r.game_id, g.display_name game_name, g.slug game_slug,
+        r.question AS statement, 'draft' AS status, r.review_status, r.created_at, r.updated_at
+      FROM uncertain_rules r CROSS JOIN games g ON g.id = r.game_id
+      WHERE r.created_by = ? AND r.review_status = 'pending'
+      ORDER BY r.created_at DESC, r.id DESC LIMIT ${RULE_CONTRIBUTION_LIMIT}
+    `).bind(user.id) : db.statement(`
       SELECT r.id, r.game_id, g.display_name game_name, g.slug game_slug,
         r.statement, r.status, r.review_status, r.created_at, r.updated_at
       FROM rules r
@@ -19,7 +28,7 @@ contributionRoutes.get('/api/account/contributions', requireUser, async (c) => {
         AND r.review_status = 'pending' AND r.status = 'published'
       ORDER BY r.created_at DESC, r.id DESC
       LIMIT ${RULE_CONTRIBUTION_LIMIT}
-    `).bind(user.id, user.id).all<{
+    `).bind(user.id, user.id)).all<{
       id: string; game_id: string; game_name: string; game_slug: string; statement: string;
       status: 'draft' | 'published' | 'hidden'; review_status: 'not_required' | 'pending' | 'reviewed';
       created_at: number; updated_at: number;
@@ -65,8 +74,13 @@ contributionRoutes.get('/api/account/contributions', requireUser, async (c) => {
 });
 
 contributionRoutes.get('/api/editor/contributions', requireRole('editor'), async (c) => {
+  const questions = c.req.query('kind') === 'question';
+  if (questions && c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1' && !c.get('user')!.roles.includes('admin')) return c.json({ error: 'forbidden' }, 403);
   const [rulesResult, gamesResult] = await Promise.all([
-    getDatabase(c).statement(`
+    getDatabase(c).statement(questions ? `
+      SELECT game_id, COUNT(*) pending_rule_count FROM uncertain_rules
+      WHERE review_status = 'pending' GROUP BY game_id
+    ` : `
       SELECT game_id, COUNT(*) pending_rule_count
       FROM rules
       WHERE review_status = 'pending' AND status = 'published'

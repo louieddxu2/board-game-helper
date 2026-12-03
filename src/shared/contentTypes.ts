@@ -116,6 +116,11 @@ export interface UncertainRule {
   checkedAt: number | null;
   createdAt: number;
   updatedAt: number;
+  reviewStatus?: ContributionReviewStatus;
+  canEdit?: boolean;
+  canReview?: boolean;
+  canWithdraw?: boolean;
+  canDelete?: boolean;
 }
 
 export interface UncertainRuleOption {

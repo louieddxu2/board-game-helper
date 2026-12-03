@@ -2,6 +2,26 @@ import type { RuleCard } from './contentTypes';
 import type { ContributionReviewStatus, FlowStage, RuleCategory } from './ruleTypes';
 import type { RuleLink } from './ruleLinks';
 
+export const CONTRIBUTION_RECORD_LIMIT = 6;
+export type ContributionKind = 'rule' | 'question';
+
+export interface UncertainRuleInput {
+  question: string;
+  tableRuling?: string;
+  details?: string;
+  categories?: RuleCategory[];
+  playerCounts?: number[];
+  editionNotes?: string[];
+  checked?: boolean;
+}
+
+export interface UncertainSubmissionInput {
+  gameId?: string;
+  newGame?: { displayName: string; englishName?: string };
+  idempotencyKey: string;
+  rules: UncertainRuleInput[];
+}
+
 export interface SubmissionRuleInput {
   statement: string;
   ruleLinks?: RuleLink[];

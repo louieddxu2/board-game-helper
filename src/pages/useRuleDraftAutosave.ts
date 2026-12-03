@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { localDb, type DraftRecord } from '../lib/localDb';
 
-export const useRuleDraftAutosave = (draft: Omit<DraftRecord, 'id'>, enabled: boolean) => {
+export const useContributionDraftAutosave = <T>(draft: T, enabled: boolean, storage: {
+  save(draft: T): Promise<unknown>;
+  clear(): Promise<unknown>;
+}) => {
   const [status, setStatus] = useState<'saving' | 'saved' | 'error'>('saving');
   const [savedAt, setSavedAt] = useState<number>();
   const latest = useRef(draft);
@@ -22,7 +25,7 @@ export const useRuleDraftAutosave = (draft: Omit<DraftRecord, 'id'>, enabled: bo
     dirty.current = false;
     setStatus('saving');
     try {
-      await localDb.saveDraft(snapshot);
+      await storage.save(snapshot);
       if (mounted.current && version === revision.current) {
         setStatus('saved');
         setSavedAt(Date.now());
@@ -35,7 +38,7 @@ export const useRuleDraftAutosave = (draft: Omit<DraftRecord, 'id'>, enabled: bo
       }
       return false;
     }
-  }, []);
+  }, [storage]);
 
   useEffect(() => {
     revision.current++;
@@ -64,23 +67,31 @@ export const useRuleDraftAutosave = (draft: Omit<DraftRecord, 'id'>, enabled: bo
     clearTimeout(timer.current);
     // A quick route change must not drop edits still inside the debounce window.
     if (enabledRef.current && dirty.current && !paused.current) {
-      void localDb.saveDraft(latest.current).catch(() => undefined);
+      void storage.save(latest.current).catch(() => undefined);
     }
-  }, []);
+  }, [storage]);
 
   const clear = useCallback(async () => {
     paused.current = true;
     dirty.current = false;
     revision.current++;
     clearTimeout(timer.current);
-    try { await localDb.clearDraft(); }
+    try { await storage.clear(); }
     catch (error) {
       paused.current = false;
       dirty.current = true;
       if (mounted.current) setStatus('error');
       throw error;
     }
-  }, []);
+  }, [storage]);
 
   return { status, savedAt, saveNow, clear };
 };
+
+const ruleDraftStorage = {
+  save: (draft: Omit<DraftRecord, 'id'>) => localDb.saveDraft(draft),
+  clear: () => localDb.clearDraft(),
+};
+
+export const useRuleDraftAutosave = (draft: Omit<DraftRecord, 'id'>, enabled: boolean) =>
+  useContributionDraftAutosave(draft, enabled, ruleDraftStorage);

@@ -12,6 +12,7 @@ interface SessionState {
   loading: boolean;
   googleClientId: string | null;
   localDevLogin: boolean;
+  uncertainSubmissions?: boolean;
   /** Only sent to admins: today's shared write budget for visitors and members. */
   writeBudget: WriteBudgetStatus | null;
   refresh(): Promise<void>;
@@ -33,6 +34,7 @@ export const SessionProvider = ({ children }: PropsWithChildren) => {
   const [loading, setLoading] = useState(true);
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [localDevLogin, setLocalDevLogin] = useState(false);
+  const [uncertainSubmissions, setUncertainSubmissions] = useState(false);
   const [writeBudget, setWriteBudget] = useState<WriteBudgetStatus | null>(null);
   const [mockRole, setMockRoleState] = useState<MockRole>(() => {
     try {
@@ -56,6 +58,7 @@ export const SessionProvider = ({ children }: PropsWithChildren) => {
       setUser(response.user);
       setGoogleClientId(response.googleClientId);
       setLocalDevLogin(response.localDevLogin);
+      setUncertainSubmissions(Boolean(response.uncertainSubmissions));
       setWriteBudget(response.writeBudget ?? null);
     } catch {
       // The local Workspace must still boot when the app shell is opened offline.
@@ -96,6 +99,7 @@ export const SessionProvider = ({ children }: PropsWithChildren) => {
     loading,
     googleClientId,
     localDevLogin,
+    uncertainSubmissions,
     writeBudget,
     refresh,
     canEdit,
@@ -116,7 +120,7 @@ export const SessionProvider = ({ children }: PropsWithChildren) => {
         setWriteBudget(null);
       }
     },
-  }), [effectiveUser, user, loading, googleClientId, localDevLogin, writeBudget, refresh, canEdit, isAdmin, realIsAdmin, activeMockRole, setMockRole]);
+  }), [effectiveUser, user, loading, googleClientId, localDevLogin, uncertainSubmissions, writeBudget, refresh, canEdit, isAdmin, realIsAdmin, activeMockRole, setMockRole]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 };

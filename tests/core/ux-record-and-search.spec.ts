@@ -114,6 +114,17 @@ for (const mobile of [true, false]) {
       expect(saves).toHaveLength(1);
       await expect(page).toHaveURL(`/games/${encodeURIComponent(game.gameSlug)}`);
       await expect(page.getByText('我傾向這樣玩：同分就平分獎勵')).toBeVisible();
+
+      const savedQuestion = page.locator('.uncertain-rule-item').filter({ hasText: '同分怎麼算？' });
+      await activate(savedQuestion.getByRole('button', { name: '編輯' }));
+      const editor = page.getByRole('dialog', { name: '編輯不確定的規則' });
+      await expect(editor.getByRole('textbox', { name: /不確定的問題/ })).toBeFocused();
+      const savedPreference = editor.getByRole('textbox', { name: '我傾向這樣玩' });
+      await expect(savedPreference).toHaveValue('同分就平分獎勵');
+      await activate(savedPreference);
+      await page.keyboard.insertText('各');
+      await expect(savedPreference).toHaveValue('各');
+      await activate(editor.getByRole('button', { name: '取消' }));
     });
 
     test('reopens a clean comparison and shows an unfiltered one-rule game after switching', { tag: '@ui' }, async ({ page }) => {

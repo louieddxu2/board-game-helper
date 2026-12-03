@@ -1,7 +1,8 @@
 import type { ContributionQuota, ContributionReviewStatus, SessionUser } from '../src/shared/types';
 import type { Database } from './data/database';
+import { CONTRIBUTION_RECORD_LIMIT, type ContributionKind } from '../src/shared/submissionTypes';
 
-export const RULE_CONTRIBUTION_LIMIT = 6;
+export const RULE_CONTRIBUTION_LIMIT = CONTRIBUTION_RECORD_LIMIT;
 export const GAME_CONTRIBUTION_LIMIT = 6;
 
 export const isTrustedEditor = (user: Pick<SessionUser, 'roles'>) =>
@@ -43,13 +44,15 @@ export const canEditContributionGame = (
   return game.created_by === user.id && game.review_status === 'pending' && game.visibility !== 'hidden';
 };
 
-export const queryContributionQuota = async (db: Database, userId: string): Promise<ContributionQuota> => {
+export const queryContributionQuota = async (db: Database, userId: string, kind: ContributionKind = 'rule'): Promise<ContributionQuota> => {
   const [ruleCount, gameCount] = await Promise.all([
-    db.statement(`
+    (kind === 'question' ? db.statement(`
+      SELECT COUNT(*) count FROM uncertain_rules WHERE created_by = ? AND review_status = 'pending'
+    `).bind(userId) : db.statement(`
       SELECT COUNT(*) count FROM rules
       WHERE review_status = 'pending' AND status = 'published'
         AND (created_by = ? OR pending_review_by = ?)
-    `).bind(userId, userId).first<{ count: number }>(),
+    `).bind(userId, userId)).first<{ count: number }>(),
     db.statement(`
       SELECT COUNT(*) count FROM games
       WHERE created_by = ? AND review_status = 'pending' AND visibility = 'public'

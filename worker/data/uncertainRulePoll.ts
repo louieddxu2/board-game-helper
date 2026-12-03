@@ -1,5 +1,6 @@
 import type { SessionUser, UncertainRuleOption, UncertainRuleVoteResult } from '../../src/shared/types';
 import type { Database, DatabaseStatement } from './database';
+import { questionAccess } from './uncertainRuleAccess';
 
 interface OptionRow {
   id: string;
@@ -13,13 +14,14 @@ const toOption = (row: OptionRow): UncertainRuleOption => ({
   id: row.id, statement: row.statement, archived: Boolean(row.archived), voteCount: row.vote_count,
 });
 
-export const readPollAccess = async (db: Database, id: string, user: SessionUser) => {
+export const readPollAccess = async (db: Database, id: string, user: SessionUser, enabled = false) => {
   const canManage = user.roles.includes('admin');
-  // A poll never grants access to its question. The private question's author
-  // keeps access if their role changes, as do administrators.
+  const { predicate, bindings } = questionAccess(user, enabled);
+  const visibleGame = enabled && !canManage
+    ? " AND EXISTS (SELECT 1 FROM games WHERE id = uncertain_rules.game_id AND visibility = 'public' AND merged_into_game_id IS NULL)" : '';
   const question = await db.statement(`
-    SELECT id, created_by FROM uncertain_rules WHERE id = ? AND (? = 1 OR created_by = ?)
-  `).bind(id, Number(canManage), user.id).first<{ id: string; created_by: string }>();
+    SELECT id, created_by FROM uncertain_rules WHERE id = ?${canManage ? '' : ` AND ${predicate}`}${visibleGame}
+  `).bind(id, ...(canManage ? [] : bindings)).first<{ id: string; created_by: string }>();
   if (!question) return null;
   const canAddOption = canManage || user.roles.includes('editor') || question.created_by === user.id;
   return { question, canAddOption, canManage };

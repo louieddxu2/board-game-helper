@@ -7,6 +7,8 @@ import {
 } from './attributeDirectRatings';
 import type { AttributeQuestionCacheRecord, CacheRecord, DeferredAttributeSubject, DraftRecord, PendingAttributeResponse } from './localDbCore';
 import { getDatabase, notifyPending } from './localDbCore';
+import { isIncompleteQuestion, questionDraftTarget, questionInputs, sameQuestionSubmission, type QuestionDraftRecord } from './uncertainRuleDraft';
+import type { UncertainSubmissionInput } from '../shared/submissionTypes';
 
 let draftWrites: Promise<unknown> = Promise.resolve();
 const writeDraft = <T,>(operation: () => Promise<T>) => {
@@ -14,12 +16,38 @@ const writeDraft = <T,>(operation: () => Promise<T>) => {
   draftWrites = result.catch(() => undefined);
   return result;
 };
+const questionDraftKey = (userId: string) => `question:${userId}`;
 
 export const localDbEdits = {
-  getDraft: async () => { await draftWrites; return (await getDatabase()).get('drafts', 'active'); },
+  getDraft: async () => {
+    await draftWrites;
+    const draft = await (await getDatabase()).get('drafts', 'active');
+    return draft && 'rules' in draft ? draft : undefined;
+  },
   saveDraft: (draft: Omit<DraftRecord, 'id'>) => writeDraft(async () => (await getDatabase()).put('drafts', { ...draft, id: 'active' })),
   clearDraft: () => writeDraft(async () => (await getDatabase()).delete('drafts', 'active')),
+  getQuestionDraft: async (userId: string) => {
+    await draftWrites;
+    const draft = await (await getDatabase()).get('drafts', questionDraftKey(userId));
+    return draft && 'entries' in draft ? draft : undefined;
+  },
+  saveQuestionDraft: (userId: string, draft: Omit<QuestionDraftRecord, 'id'>) => writeDraft(async () =>
+    (await getDatabase()).put('drafts', { ...draft, id: questionDraftKey(userId) })),
+  clearQuestionDraft: (userId: string, sent?: UncertainSubmissionInput) => writeDraft(async () => {
+    const db = await getDatabase();
+    const key = questionDraftKey(userId);
+    const store = db.transaction('drafts', 'readwrite');
+    const draft = sent && await store.store.get(key);
+    if (!sent || (draft && 'entries' in draft && !draft.entries.some(isIncompleteQuestion)
+      && sameQuestionSubmission({ ...questionDraftTarget(draft), rules: questionInputs(draft.entries) }, sent))) await store.store.delete(key);
+    await store.done;
+  }),
   addPending: async (userId: string, payload: SubmissionInput) => { const result = await (await getDatabase()).put('pending', { id: payload.idempotencyKey, userId, payload, createdAt: Date.now() }); notifyPending(); return result; },
+  addPendingQuestion: async (userId: string, payload: UncertainSubmissionInput) => {
+    const result = await (await getDatabase()).put('pending', { id: payload.idempotencyKey, userId, kind: 'question', payload, createdAt: Date.now() });
+    notifyPending();
+    return result;
+  },
   removePending: async (id: string) => { await (await getDatabase()).delete('pending', id); notifyPending(); },
   getPending: async (userId: string) => (await (await getDatabase()).getAll('pending')).filter((item) => item.userId === userId),
   cacheAttributeQuestion: async (data: AttributeQuestionPayload, scope: 'all' | 'collection' = 'all') => (await getDatabase()).put('cache', { key: 'attributes:question:v1', data, scope, cachedAt: Date.now() }),

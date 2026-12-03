@@ -51,9 +51,10 @@ const RulesSheet = ({ game }: { game: GameDetail }) => <div className="catalog-d
 
 export const CatalogPage = () => {
   usePageTitle(sitePageTitle('遊戲列表'));
-  const { canEdit, loading, user } = useSession();
-  const { mode, canSwitch: seesUncertain } = useSiteMode();
+  const { canEdit, isAdmin, loading, user } = useSession();
+  const { mode, canSwitch } = useSiteMode();
   const uncertainMode = mode === 'uncertain';
+  const seesUncertain = Boolean(isAdmin || (uncertainMode && canSwitch && canEdit));
   const [uncertainGames, setUncertainGames] = useState<UncertainGameSummary[]>();
   const [games, setGames] = useState<GameSummary[]>([]);
   const [viewParams, setViewParams] = useSearchParams();
@@ -154,14 +155,19 @@ export const CatalogPage = () => {
     let active = true;
     void uncertainRulesApi.summary().then((response) => { if (active) setUncertainGames(response.games); }).catch(() => { if (active) setUncertainGames([]); });
     return () => { active = false; };
-  }, [seesUncertain]);
+  }, [seesUncertain, user?.id, isAdmin]);
   useEffect(() => {
-    if (!canEdit) { setPendingRuleCounts({}); setPendingGameIds([]); return; }
-    void api.editorContributions().then((data) => {
+    setPendingRuleCounts({});
+    setPendingGameIds([]);
+    if (!canEdit) return;
+    let active = true;
+    void (uncertainMode ? api.editorContributions('question') : api.editorContributions()).then((data) => {
+      if (!active) return;
       setPendingRuleCounts(Object.fromEntries(data.games.map((row) => [row.gameId, row.pendingRuleCount])));
       setPendingGameIds(data.pendingGameIds);
     }).catch(() => undefined);
-  }, [canEdit]);
+    return () => { active = false; };
+  }, [canEdit, uncertainMode, user?.id]);
 
   const toggleGame = (game: GameSummary) => updateView({ game: expandedGameId === game.id ? undefined : game.id });
   const availableExpandedGameId = rows.some(({ game }) => game.id === expandedGameId) ? expandedGameId : undefined;
@@ -240,8 +246,8 @@ export const CatalogPage = () => {
               <td className="catalog-expand-cell"><span className="catalog-expand-icon" aria-hidden="true">{expandedGameId === game.id ? '−' : '+'}</span></td>
               <td className="catalog-game-name"><ScrollableGameName name={game.displayName} emphasized /></td>
               <td data-label="英文名稱" className="catalog-game-english">{game.englishName ? <ScrollableGameName name={game.englishName} /> : '—'}</td>
-              <td data-label="規則數" data-mobile-label="規則" className="catalog-game-count">{ruleCount}{canEdit && Boolean(pendingRuleCounts[game.id]) && <small>・待審核 {pendingRuleCounts[game.id]}</small>}{canEdit && pendingGameIds.includes(game.id) && <small>・新遊戲待審核</small>}</td>
-              {seesUncertain && <td data-label="不確定" data-mobile-label="不確定" className="catalog-game-uncertain">{uncertainCount}{uncheckedCount > 0 && <small>・未查 {uncheckedCount}</small>}</td>}
+              <td data-label="規則數" data-mobile-label="規則" className="catalog-game-count">{ruleCount}{!uncertainMode && canEdit && Boolean(pendingRuleCounts[game.id]) && <small>・待審核 {pendingRuleCounts[game.id]}</small>}{canEdit && pendingGameIds.includes(game.id) && <small>・新遊戲待審核</small>}</td>
+              {seesUncertain && <td data-label="不確定" data-mobile-label="不確定" className="catalog-game-uncertain">{uncertainCount}{uncheckedCount > 0 && <small>・未查 {uncheckedCount}</small>}{uncertainMode && Boolean(pendingRuleCounts[game.id]) && <small>・待審核 {pendingRuleCounts[game.id]}</small>}</td>}
               <td data-label="最後更新" data-mobile-label="更新" className="catalog-game-updated">{formatDate(updatedAt)}</td>
             </tr>
             {expandedGameId === game.id && <tr className="catalog-detail-row"><td colSpan={columnCount} className="catalog-detail-cell">{uncertainMode ? <CatalogUncertainSheet gameId={game.id} slug={game.slug} />

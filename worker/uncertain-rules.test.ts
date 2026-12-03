@@ -3,10 +3,13 @@ import { Hono } from 'hono';
 import { expect, test } from 'vitest';
 import { createHarness } from '../scripts/attributeReplayTestHarness';
 import type { AppVariables } from './auth';
+import type { ContributionsPayload, UncertainRule } from '../src/shared/types';
 import { deleteAccount } from './data/accountDeletion';
 import { mergeGames } from './data/gameMerge';
 import type { RouteEnv } from './env';
 import { uncertainRulesRoutes } from './routes/uncertainRules';
+import { uncertainRulePolls } from './routes/uncertainRulePolls';
+import { contributionRoutes } from './routes/contributions';
 
 type Role = 'admin' | 'editor';
 
@@ -15,13 +18,15 @@ const setup = () => {
   const [game, other] = h.sqlite.prepare(`SELECT id FROM games WHERE visibility = 'public' AND merged_into_game_id IS NULL LIMIT 2`).all() as Array<{ id: string }>;
   h.sqlite.exec(`INSERT INTO users(id, google_sub, email, email_normalized, created_at, last_login_at)
     VALUES('ur-admin', 'sub-ur-admin', 'ur-admin@example.invalid', 'ur-admin@example.invalid', 1, 1)`);
-  const as = (user?: { id: string; roles: Role[] }) => {
+  const as = (user?: { id: string; roles: Role[] }, enabled = false) => {
     const app = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
     app.use('*', async (c, next) => { c.set('database', h.gateway); if (user) c.set('user', user as never); await next(); });
     app.route('/', uncertainRulesRoutes);
+    app.route('/', uncertainRulePolls);
+    app.route('/', contributionRoutes);
     const send = (url: string, method: string, body?: unknown) => app.request(url, {
       method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-    });
+    }, enabled ? { ENABLE_UNCERTAIN_SUBMISSIONS: '1' } as RouteEnv : undefined);
     // Creating sends one question as a one-item record to /api/uncertain-rules, under this game unless
     // the path is 'new'; the reply also carries that question as `uncertainRule` to keep the checks short.
     const createOne = async (path: string, body: Record<string, unknown>) => {
@@ -35,7 +40,7 @@ const setup = () => {
     const request = (path: string, method = 'GET', body?: unknown) => method === 'POST'
       ? createOne(path, body as Record<string, unknown>)
       : send(`/api/games/${game.id}/uncertain-rules${path}`, method, body);
-    return Object.assign(request, { record: (body: unknown) => send('/api/uncertain-rules', 'POST', body), summary: () => send('/api/uncertain-rules/summary', 'GET') });
+    return Object.assign(request, { send, record: (body: unknown) => send('/api/uncertain-rules', 'POST', body), summary: () => send('/api/uncertain-rules/summary', 'GET') });
   };
   const admin = as({ id: 'ur-admin', roles: ['admin'] });
   return { h, game, other, as, admin };
@@ -158,4 +163,70 @@ test('the game list counts each game’s uncertain rules for admins only', async
     .toEqual([{ gameId: game.id, uncertainCount: 2, uncheckedCount: 1 }, { gameId: other.id, uncertainCount: 1, uncheckedCount: 0 }].sort((a, b) => a.gameId.localeCompare(b.gameId)));
   expect((await as({ id: 'ur-editor', roles: ['editor'] }).summary()).status).toBe(403);
   expect((await as().summary()).status).toBe(401);
+});
+
+test('question batches are atomic, independently capped, and retry with the original receipt', async () => {
+  const { h, game, as } = setup();
+  h.sqlite.exec(`INSERT INTO users(id, google_sub, email, email_normalized, created_at, last_login_at)
+    VALUES ('ur-member', 'ur-member', 'member@invalid.example', 'member@invalid.example', 1, 1)`);
+  const member = { id: 'ur-member', roles: [] };
+  const enabled = as(member, true);
+  const makeBatch = (idempotencyKey: string, count: number) => ({
+    gameId: game.id, idempotencyKey, rules: Array.from({ length: count }, (_, index) => ({ question: `${idempotencyKey} ${index}` })),
+  });
+  expect((await as(member).record(makeBatch('ur-disabled', 1))).status).toBe(403);
+  expect((await enabled.record(makeBatch('ur-first', 5))).status).toBe(201);
+  const ordinary = await (await enabled.send('/api/account/contributions', 'GET')).json() as ContributionsPayload;
+  expect(ordinary.quota).toMatchObject({ ruleLimit: 6, pendingRules: 0, remainingRules: 6 });
+  expect((await enabled.record(makeBatch('ur-too-many', 2))).status).toBe(409);
+  const last = await enabled.record(makeBatch('ur-last-a', 1));
+  expect(last.status).toBe(201);
+  const original = await last.json() as { uncertainRules: UncertainRule[] };
+  const replay = await enabled.record(makeBatch('ur-last-a', 1));
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toMatchObject({ reused: true, uncertainRules: [{ id: original.uncertainRules[0].id }] });
+  expect((await enabled.record(makeBatch('ur-at-limit', 1))).status).toBe(409);
+  expect(() => h.sqlite.prepare(`INSERT INTO uncertain_rules(id, game_id, question, created_by, created_at, updated_at, review_status)
+    VALUES ('over-cap', ?, 'over cap', ?, 1, 1, 'pending')`).run(game.id, member.id)).toThrow('pending_rule_limit');
+  const questions = await (await enabled.send('/api/account/contributions?kind=question', 'GET')).json() as ContributionsPayload;
+  expect(questions.quota).toMatchObject({ ruleLimit: 6, pendingRules: 6, remainingRules: 0 });
+  expect(questions.rules).toHaveLength(6);
+  expect((await enabled(`/${original.uncertainRules[0].id}`, 'DELETE')).status).toBe(200);
+  expect((await enabled.record(makeBatch('ur-new-slot', 1))).status).toBe(201);
+});
+
+test('review exposes only approved questions and keeps the original poll permissions', async () => {
+  const { h, game, as, admin } = setup();
+  h.sqlite.exec(`INSERT INTO users(id, google_sub, email, email_normalized, created_at, last_login_at) VALUES
+    ('ur-member', 'ur-member', 'member@invalid.example', 'member@invalid.example', 1, 1),
+    ('ur-other', 'ur-other', 'other@invalid.example', 'other@invalid.example', 1, 1)`);
+  const member = as({ id: 'ur-member', roles: [] }, true);
+  const other = as({ id: 'ur-other', roles: [] }, true);
+  const editor = as({ id: 'ur-editor', roles: ['editor'] }, true);
+  await admin('', 'POST', { question: '舊有私有問題' });
+  const { uncertainRules: [question] } = await (await member.record({
+    gameId: game.id, idempotencyKey: 'ur-review-key', rules: [{ question: '等待審核', tableRuling: '平分' }],
+  })).json() as { uncertainRules: UncertainRule[] };
+  const reviewPath = `/api/games/${game.id}/uncertain-rules/${question.id}/review`;
+  const poll = `/api/uncertain-rules/${question.id}/poll`;
+  const reviewInput = { baseUpdatedAt: question.updatedAt };
+  const option = { id: crypto.randomUUID(), statement: '各拿一分' };
+  expect(await (await other('')).json()).toEqual({ uncertainRules: [] });
+  expect((await other.send(poll, 'GET')).status).toBe(404);
+  expect((await member.send(reviewPath, 'POST', reviewInput)).status).toBe(403);
+  expect(await (await editor.send('/api/editor/contributions?kind=question', 'GET')).json())
+    .toMatchObject({ games: [{ gameId: game.id, pendingRuleCount: 1 }] });
+  expect((await member.send(`${poll}/options`, 'POST', option)).status).toBe(201);
+  expect((await editor.send(reviewPath, 'POST', { baseUpdatedAt: 0 })).status).toBe(409);
+  const approval = await editor.send(reviewPath, 'POST', reviewInput);
+  expect(approval.status).toBe(200);
+  const { uncertainRule: reviewed } = await approval.json() as { uncertainRule: UncertainRule };
+  expect(reviewed.reviewStatus).toBe('reviewed');
+  expect(await (await other('')).json()).toEqual({ uncertainRules: [expect.objectContaining({ id: question.id, canEdit: false })] });
+  expect((await other.send(`${poll}/options`, 'POST', { ...option, id: crypto.randomUUID() })).status).toBe(403);
+  expect((await other.send(`${poll}/vote`, 'PUT', { previousOptionId: null, optionId: option.id })).status).toBe(200);
+  const edited = await member(`/${question.id}`, 'PATCH', { details: '補充說明', baseUpdatedAt: reviewed.updatedAt });
+  expect(edited.status).toBe(200);
+  expect(await edited.json()).toMatchObject({ uncertainRule: { reviewStatus: 'pending' } });
+  expect((await other.send(poll, 'GET')).status).toBe(404);
 });
