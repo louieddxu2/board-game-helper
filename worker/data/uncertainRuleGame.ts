@@ -3,13 +3,14 @@ import { initialReviewStatus } from '../contributions';
 import { cleanAliases, cleanOptional, createId, normalizeText, slugify } from '../utils';
 import type { Database, DatabaseStatement } from './database';
 import { resolveRuleBaseGame } from './gameEntities';
-import { findGameByRequestedName } from './gameNameMatch';
+import { findGameByRequestedName, reopenEmptyContributionGame } from './gameNameMatch';
 
 export interface UncertainRuleGame {
   game: { id: string; slug: string };
   /** Run in the same batch as the uncertain rule, so a new game never exists without it. */
   statements: DatabaseStatement[];
   created: boolean;
+  reopened?: boolean;
 }
 
 /**
@@ -27,6 +28,8 @@ export const findOrCreateGameByName = async (
   const existing = await findGameByRequestedName(db, [requested.displayName, requested.englishName]);
   const base = existing && await resolveRuleBaseGame(db, existing.id);
   if (base) return { game: { id: base.id, slug: base.slug }, statements: [], created: false };
+  const empty = await findGameByRequestedName(db, [requested.displayName, requested.englishName], user.id);
+  if (empty) return { game: empty, statements: [reopenEmptyContributionGame(db, empty.id, timestamp)], created: false, reopened: true };
   const gameId = createId('game');
   const englishName = cleanOptional(requested.englishName, 120);
   const baseSlug = slugify(englishName || requested.displayName);

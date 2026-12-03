@@ -24,6 +24,7 @@ vi.mock('../components/GameSearch', () => ({
 }));
 
 const bean = { id: 'g1', slug: 'seize-the-bean', displayName: '柏林咖啡館', englishName: 'Seize the Bean', aliases: [], ruleCount: 0, updatedAt: 1, rules: [], variants: [] };
+const submissionAccount = { expectedAuthorId: 'admin' };
 let path = '';
 const Probe = () => { path = useLocation().pathname; return null; };
 const renderPage = async (entry: string) => {
@@ -58,7 +59,7 @@ test('from a game page it records the question under that game with its settings
   await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
   expect(mocks.create).toHaveBeenCalledWith({ gameId: 'g1' }, [{
     question: '平手怎麼算？', tableRuling: '平分', details: '', categories: [], playerCounts: [], editionNotes: [], checked: true,
-  }], expect.any(String));
+  }], expect.any(String), submissionAccount);
   await waitFor(() => expect(path).toBe('/games/seize-the-bean'));
 });
 
@@ -71,7 +72,7 @@ test('a name the catalog lacks becomes a new game after confirmation', async () 
   await user.type(screen.getByLabelText(/不確定的問題/), '可以嗎？');
   await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
   expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '建立新遊戲？' }));
-  expect(mocks.create).toHaveBeenCalledWith({ newGame: { displayName: '新遊戲', englishName: 'New Game' } }, [expect.objectContaining({ question: '可以嗎？', checked: false })], expect.any(String));
+  expect(mocks.create).toHaveBeenCalledWith({ newGame: { displayName: '新遊戲', englishName: 'New Game' } }, [expect.objectContaining({ question: '可以嗎？', checked: false })], expect.any(String), submissionAccount);
   await waitFor(() => expect(path).toBe('/games/new-game'));
 });
 
@@ -107,7 +108,7 @@ test('one record holds several questions, like recording several wrong rules', a
   expect(mocks.create).toHaveBeenCalledWith({ gameId: 'g1' }, [
     expect.objectContaining({ question: '第一題', checked: false }),
     expect.objectContaining({ question: '第二題', checked: true }),
-  ], expect.any(String));
+  ], expect.any(String), submissionAccount);
 });
 
 test('reopening a folded question shows its fields again', async () => {
@@ -141,7 +142,7 @@ test('a checked row requires a question, while a search-prefilled expansion alon
   await user.click(screen.getByRole('button', { name: '＋新增一題' }));
   await user.keyboard('第二題');
   await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
-  expect(mocks.create).toHaveBeenCalledWith({ gameId: bean.id }, [expect.objectContaining({ question: '第二題' })], expect.any(String));
+  expect(mocks.create).toHaveBeenCalledWith({ gameId: bean.id }, [expect.objectContaining({ question: '第二題' })], expect.any(String), submissionAccount);
 });
 
 test('the add button disappears at 20 questions and returns when a row is removed', async () => {
@@ -180,5 +181,5 @@ test('changing games drops the automatic expansion and keeps a manually added ed
   await user.click(screen.getByRole('button', { name: '儲存 1 題' }));
   expect(mocks.create).toHaveBeenCalledWith({ gameId: otherGame.id }, [
     expect.objectContaining({ question: '平手怎麼算？', editionNotes: ['繁中版'] }),
-  ], expect.any(String));
+  ], expect.any(String), submissionAccount);
 });

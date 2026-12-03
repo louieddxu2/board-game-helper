@@ -92,6 +92,24 @@ test('private questions allow an administrator and the author to participate reg
   h.sqlite.close();
 });
 
+test('the 12-option cap includes the original and archived options while allowing idempotent retries', async () => {
+  const { h, as } = setup();
+  const who = as(owner);
+  const options = Array.from({ length: 12 }, () => crypto.randomUUID());
+  for (const id of options.slice(0, 11)) expect((await who.add(id, id)).status).toBe(201);
+  expect((await as(admin).poll(`/options/${options[1]}`, 'PATCH', { archived: true })).status).toBe(200);
+  expect((await who.add(options[1], options[1])).status).toBe(201);
+  const overflow = await who.add(options[11], options[11]);
+  expect(overflow.status).toBe(409);
+  expect(await overflow.json()).toEqual({ error: 'uncertain_option_limit' });
+  expect((await who.vote(null, options[0])).status).toBe(200);
+  expect((await who.poll(`/options/${options[0]}`, 'DELETE')).status).toBe(409);
+  expect((await who.poll(`/options/${options[1]}`, 'DELETE')).status).toBe(200);
+  expect((await who.add(options[11], options[11])).status).toBe(201);
+  expect((await readPoll(await who.poll())).options).toHaveLength(12);
+  h.sqlite.close();
+});
+
 test('votes move atomically, retries do not count twice, and an archived choice can be withdrawn', async () => {
   const { h, as } = setup();
   await as(owner).add(alternative, '各得一分');

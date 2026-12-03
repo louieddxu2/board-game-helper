@@ -17,6 +17,8 @@ import { PersonalHomeCard } from '../components/PersonalHomeCard';
 import { PwaInstallButton } from '../components/PwaInstallButton';
 import { RecentGamesRail } from '../components/RecentGamesRail';
 import { readHomeMode, resolveHomeMode, writeHomeMode, type HomeMode } from '../lib/homeMode';
+import { useSiteMode } from '../hooks/useSiteMode';
+import { RecentUncertainQuestions } from './RecentUncertainQuestions';
 import type { HomePayload, HomeRecentGame, PersonalHomePayload, RuleCard as RuleCardModel } from '../shared/types';
 
 // Lines of rule text a featured card shows; the rail window is sized to hold exactly that.
@@ -32,7 +34,7 @@ const railStep = (rail: HTMLElement) => {
   return width > 0 ? width + parseFloat(getComputedStyle(rail).columnGap || '0') : 0;
 };
 
-const ExploreHome = ({ onShowPersonal }: { onShowPersonal?: () => void }) => {
+const ExploreHome = ({ onShowPersonal, showQuestions }: { onShowPersonal?: () => void; showQuestions: boolean }) => {
   const navigate = useNavigate();
   const { user, canEdit } = useSession();
   const toastState = useContext(ToastContext);
@@ -405,7 +407,7 @@ const ExploreHome = ({ onShowPersonal }: { onShowPersonal?: () => void }) => {
       </div>
     </section>}
     <AdSlot placement="home-after-game-exploration" />
-    {resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
+    {showQuestions ? <RecentUncertainQuestions /> : resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
       <div className="section-heading"><div><h2>近期新增的規則</h2></div></div>
       <ul className="home-recent-list">{resolvedRecentCards.map((rule) => {
         const added = home?.recentGames?.find((game) => game.ruleId === rule.id);
@@ -421,7 +423,7 @@ const ExploreHome = ({ onShowPersonal }: { onShowPersonal?: () => void }) => {
   </>;
 };
 
-const PersonalHome = ({ data, onShowExplore }: { data?: PersonalHomePayload; onShowExplore(): void }) => {
+const PersonalHome = ({ data, onShowExplore, showQuestions }: { data?: PersonalHomePayload; onShowExplore(): void; showQuestions: boolean }) => {
   const navigate = useNavigate();
   const { user } = useSession();
   const [query, setQuery] = useState('');
@@ -468,7 +470,7 @@ const PersonalHome = ({ data, onShowExplore }: { data?: PersonalHomePayload; onS
 
     <AdSlot placement="personal-home-after-favorites" />
 
-    {recentUpdates.length > 0 && <div className="personal-home-content"><section className="personal-home-section" aria-labelledby="recent-updates-heading">
+    {showQuestions ? <div className="personal-home-content"><RecentUncertainQuestions /></div> : recentUpdates.length > 0 && <div className="personal-home-content"><section className="personal-home-section" aria-labelledby="recent-updates-heading">
       <div className="personal-home-heading"><h2 id="recent-updates-heading">近期新增與修改</h2><span>規則動態</span></div>
       <div className="personal-home-grid">{recentUpdates.map((game) => <PersonalHomeCard key={game.id} game={game} />)}</div>
     </section></div>}
@@ -476,7 +478,9 @@ const PersonalHome = ({ data, onShowExplore }: { data?: PersonalHomePayload; onS
 };
 
 export const HomePage = () => {
-  const { user, loading } = useSession();
+  const { user, loading, uncertainSubmissions } = useSession();
+  const siteMode = useSiteMode().mode;
+  const showQuestions = Boolean(uncertainSubmissions && siteMode === 'uncertain');
   const outletContext = useOutletContext<{ setHeaderAction?: (action: React.ReactNode) => void }>();
   const setHeaderAction = outletContext?.setHeaderAction;
   const [personalHome, setPersonalHome] = useState<PersonalHomePayload>();
@@ -529,7 +533,7 @@ export const HomePage = () => {
   }, [user, mode, setHeaderAction]);
 
   if (!loading && user && mode === 'personal') {
-    return <PersonalHome data={personalHome} onShowExplore={() => selectMode('explore')} />;
+    return <PersonalHome data={personalHome} onShowExplore={() => selectMode('explore')} showQuestions={showQuestions} />;
   }
-  return <ExploreHome onShowPersonal={user ? () => selectMode('personal') : undefined} />;
+  return <ExploreHome onShowPersonal={user ? () => selectMode('personal') : undefined} showQuestions={showQuestions} />;
 };

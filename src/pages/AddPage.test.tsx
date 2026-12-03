@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
     submit: vi.fn(),
     searchGames: vi.fn(),
     addPending: vi.fn(),
+    getPending: vi.fn(),
     removePending: vi.fn(),
     clearDraft: vi.fn(),
     invalidateHome: vi.fn(),
@@ -49,7 +50,8 @@ vi.mock('../lib/api', () => ({
 vi.mock('../lib/localDb', () => ({
   localDb: {
     getDraft: mocks.getDraft, recentGames: mocks.recentGames, saveDraft: mocks.saveDraft,
-    addPending: mocks.addPending, removePending: mocks.removePending, clearDraft: mocks.clearDraft, invalidateHome: mocks.invalidateHome, invalidateGame: mocks.invalidateGame,
+    addPending: mocks.addPending, getPending: mocks.getPending, removePending: mocks.removePending, clearDraft: mocks.clearDraft,
+    invalidateHome: mocks.invalidateHome, invalidateGame: mocks.invalidateGame, invalidateGameCatalogSync: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -74,6 +76,7 @@ describe('AddPage contribution constraints', () => {
     mocks.recentGames.mockResolvedValue([]);
     mocks.saveDraft.mockResolvedValue(undefined);
     mocks.addPending.mockResolvedValue(undefined);
+    mocks.getPending.mockResolvedValue([]);
     mocks.removePending.mockResolvedValue(undefined);
     mocks.clearDraft.mockResolvedValue(undefined);
     mocks.invalidateHome.mockResolvedValue(undefined);
@@ -419,7 +422,7 @@ describe('AddPage contribution constraints', () => {
     expect(mocks.confirm).not.toHaveBeenCalled();
     expect(mocks.submit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '送出 1 條規則' }));
-    await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'game_bgg_295947' })));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'game_bgg_295947' }), { expectedAuthorId: 'user-1' }));
     expect(mocks.submit.mock.calls[0][0]).not.toHaveProperty('newGame');
   });
 
@@ -493,7 +496,7 @@ describe('AddPage contribution constraints', () => {
 
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({
       rules: [expect.objectContaining({ details: 'Supplementary details', flowStage: 'action' })],
-    })));
+    }), expect.objectContaining({ expectedAuthorId: expect.any(String) })));
   });
 
   test('keeps the add button clickable but refuses rows beyond the remaining rule quota', async () => {

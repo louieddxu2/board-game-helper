@@ -14,4 +14,7 @@ export const uncertainRulePollApi = {
   archive: (ruleId: string, optionId: string, archived: boolean) => mutation<{ option: UncertainRuleOption }>(`${path(ruleId)}/options/${encodeURIComponent(optionId)}`, {
     method: 'PATCH', body: JSON.stringify({ archived }),
   }),
+  remove: (ruleId: string, optionId: string) => mutation<{ ok: true }>(`${path(ruleId)}/options/${encodeURIComponent(optionId)}`, {
+    method: 'DELETE',
+  }),
 };

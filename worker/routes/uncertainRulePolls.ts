@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { UncertainRulePoll } from '../../src/shared/types';
 import { requireRole, requireUser, type AppVariables } from '../auth';
 import { getDatabase } from '../data/database';
-import { addPollOption, archivePollOption, readPollAccess, readPollOptions, setPollVote } from '../data/uncertainRulePoll';
+import { addPollOption, archivePollOption, readPollAccess, readPollOptions, removeEmptyPollOption, setPollVote } from '../data/uncertainRulePoll';
 import type { RouteEnv } from '../env';
 import { now } from '../utils';
 import { setNoCache } from './shared';
@@ -38,8 +38,13 @@ uncertainRulePolls.post(`${path}/options`, requireUser, async (c) => {
   const access = await readPollAccess(db, c.req.param('ruleId'), c.get('user')!, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1');
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   if (!access.canAddOption) return c.json({ error: 'forbidden' }, 403);
-  const option = await addPollOption(db, access.question.id, parsed.data.id, parsed.data.statement, now());
-  return option ? c.json({ option }, 201) : c.json({ error: 'poll_option_conflict' }, 409);
+  try {
+    const option = await addPollOption(db, access.question.id, parsed.data.id, parsed.data.statement, now());
+    return option ? c.json({ option }, 201) : c.json({ error: 'poll_option_conflict' }, 409);
+  } catch (error) {
+    if (String(error).includes('uncertain_option_limit')) return c.json({ error: 'uncertain_option_limit' }, 409);
+    throw error;
+  }
 });
 
 const voteOptionId = z.union([z.literal('original'), z.uuid()]).nullable();
@@ -64,6 +69,15 @@ uncertainRulePolls.patch(`${path}/options/:optionId`, requireRole('admin'), asyn
   if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
   const option = await archivePollOption(db, access.question.id, c.req.param('optionId'), parsed.data.archived);
   return option ? c.json({ option }) : c.json({ error: 'poll_option_not_found' }, 404);
+});
+
+uncertainRulePolls.delete(`${path}/options/:optionId`, requireUser, async (c) => {
+  const db = getDatabase(c);
+  const access = await readPollAccess(db, c.req.param('ruleId'), c.get('user')!, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1');
+  if (!access) return c.json({ error: 'uncertain_rule_not_found' }, 404);
+  if (!access.canAddOption) return c.json({ error: 'forbidden' }, 403);
+  const removed = await removeEmptyPollOption(db, access.question.id, c.req.param('optionId'));
+  return removed ? c.json({ ok: true }) : c.json({ error: 'uncertain_option_not_removable' }, 409);
 });
 
 export { uncertainRulePolls };

@@ -10,6 +10,7 @@ import { findOrCreateGameByName } from '../data/uncertainRuleGame';
 import { toUncertainRule, type UncertainRuleRow } from '../data/uncertainRuleRecord';
 import { createId, now } from '../utils';
 import { setNoCache } from './shared';
+import { uncertainRuleDiscovery } from './uncertainRuleDiscovery';
 
 const uncertainRulesRoutes = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 
@@ -39,6 +40,7 @@ const createSchema = z.object({
   gameId: z.string().min(1).optional(),
   newGame: z.object({ displayName: z.string().trim().min(1).max(120), englishName: z.string().trim().max(120).optional() }).optional(),
   idempotencyKey: z.string().min(8).max(120).optional(),
+  expectedAuthorId: z.string().min(1).max(120).optional(),
   rules: z.array(newRuleSchema).min(1).max(MAX_UNCERTAIN_RULES_PER_RECORD),
 }).refine((value) => Boolean(value.gameId) !== Boolean(value.newGame), 'game_or_new_game');
 // `checked: true` records a fresh lookup (today's date) even when one was already recorded.
@@ -116,6 +118,7 @@ uncertainRulesRoutes.post('/api/uncertain-rules', requireUser, async (c) => {
   if (!parsed.success || (!admin && !parsed.data.idempotencyKey)) return c.json({ error: 'invalid_uncertain_rule' }, 400);
   const db = getDatabase(c);
   const input = parsed.data;
+  if (input.expectedAuthorId && input.expectedAuthorId !== user.id) return c.json({ error: 'submission_account_changed' }, 409);
   const key = input.idempotencyKey;
   const findReceipt = () => db.statement(`SELECT s.id, s.game_id, g.slug FROM uncertain_rule_submissions s
     CROSS JOIN games g ON g.id = s.game_id WHERE s.author_id = ? AND s.idempotency_key = ?`)
@@ -136,7 +139,7 @@ uncertainRulesRoutes.post('/api/uncertain-rules', requireUser, async (c) => {
     : null;
   if (input.gameId && !target) return c.json({ error: 'game_not_found' }, 404);
   const resolved = target ? { game: target, statements: [], created: false } : await findOrCreateGameByName(db, input.newGame!, user, timestamp);
-  if (resolved.created && quota && !quota.remainingGames) return c.json({ error: 'PENDING_GAME_LIMIT_REACHED', quota }, 409);
+  if ((resolved.created || ('reopened' in resolved && resolved.reopened)) && quota && !quota.remainingGames) return c.json({ error: 'PENDING_GAME_LIMIT_REACHED', quota }, 409);
   const submissionId = key ? createId('uqsub') : null;
   const rows: UncertainRuleRow[] = input.rules.map((rule, index) => ({
     id: createId('uncertain'),
@@ -171,7 +174,8 @@ uncertainRulesRoutes.post('/api/uncertain-rules', requireUser, async (c) => {
     if (code) return c.json({ error: code, quota: await queryContributionQuota(db, user.id, 'question') }, 409);
     throw error;
   }
-  return c.json({ uncertainRules: rows.map(row => toUncertainRule(row, user)), gameId: resolved.game.id, gameSlug: resolved.game.slug, gameCreated: resolved.created, reused: false }, 201);
+  return c.json({ uncertainRules: rows.map(row => toUncertainRule(row, user)), gameId: resolved.game.id, gameSlug: resolved.game.slug,
+    gameCreated: resolved.created, gameReopened: 'reopened' in resolved && resolved.reopened === true, reused: false }, 201);
 });
 
 uncertainRulesRoutes.patch('/api/games/:id/uncertain-rules/:ruleId', requireUser, async (c) => {
@@ -219,6 +223,7 @@ uncertainRulesRoutes.patch('/api/games/:id/uncertain-rules/:ruleId', requireUser
     return c.json({ uncertainRule: toUncertainRule(saved, user) });
   } catch (error) {
     if (String(error).includes('uncertain_original_has_votes')) return c.json({ error: 'uncertain_original_has_votes' }, 409);
+    if (String(error).includes('uncertain_option_limit')) return c.json({ error: 'uncertain_option_limit' }, 409);
     if (contributionErrorCode(error)) return c.json({ error: 'PENDING_RULE_LIMIT_REACHED', quota: await queryContributionQuota(db, user.id, 'question') }, 409);
     throw error;
   }
@@ -231,14 +236,27 @@ uncertainRulesRoutes.post('/api/games/:id/uncertain-rules/:ruleId/review', requi
   if (!parsed.success) return c.json({ error: 'invalid_review' }, 400);
   const timestamp = Math.max(now(), parsed.data.baseUpdatedAt + 1);
   const admin = user.roles.includes('admin');
-  const saved = await getDatabase(c).statement(`UPDATE uncertain_rules SET review_status = 'reviewed',
-      visibility = 'public', reviewed_at = ?, updated_at = ?
-    WHERE id = ? AND game_id = ? AND review_status = 'pending' AND updated_at = ?
-      AND (? = 1 OR EXISTS (SELECT 1 FROM games WHERE id = uncertain_rules.game_id AND visibility = 'public' AND merged_into_game_id IS NULL))
-    RETURNING ${COLUMNS}`)
-    .bind(timestamp, timestamp, c.req.param('ruleId'), c.req.param('id'), parsed.data.baseUpdatedAt, Number(admin)).first<UncertainRuleRow>();
+  const gameId = c.req.param('id');
+  const ruleId = c.req.param('ruleId');
+  const [gameReviewResult, reviewed] = await getDatabase(c).batch([
+    getDatabase(c).statement(`UPDATE games SET review_status = 'reviewed', reviewed_by = ?,
+        reviewed_by_nickname = (SELECT nickname FROM users WHERE id = ? AND show_nickname = 1), reviewed_at = ?
+      WHERE id = ? AND review_status = 'pending' AND visibility = 'public' AND merged_into_game_id IS NULL
+        AND EXISTS (SELECT 1 FROM uncertain_rules WHERE id = ? AND game_id = ? AND review_status = 'pending' AND updated_at = ?)
+      RETURNING reviewed_at, reviewed_by_nickname`)
+      .bind(user.id, user.id, timestamp, gameId, ruleId, gameId, parsed.data.baseUpdatedAt),
+    getDatabase(c).statement(`UPDATE uncertain_rules SET review_status = 'reviewed',
+        visibility = 'public', reviewed_at = ?, updated_at = ?
+      WHERE id = ? AND game_id = ? AND review_status = 'pending' AND updated_at = ?
+        AND (? = 1 OR EXISTS (SELECT 1 FROM games WHERE id = uncertain_rules.game_id AND visibility = 'public' AND merged_into_game_id IS NULL))
+      RETURNING ${COLUMNS}`).bind(timestamp, timestamp, ruleId, gameId, parsed.data.baseUpdatedAt, Number(admin)),
+  ]);
+  const saved = reviewed.results?.[0] as UncertainRuleRow | undefined;
   if (!saved) return c.json({ error: 'rule_changed_while_editing' }, 409);
-  return c.json({ uncertainRule: toUncertainRule(saved, user) });
+  const game = gameReviewResult.results?.[0] as { reviewed_at: number; reviewed_by_nickname: string | null } | undefined;
+  return c.json({ uncertainRule: toUncertainRule(saved, user), ...(game ? { gameReview: {
+    reviewStatus: 'reviewed', reviewedAt: game.reviewed_at, reviewedByNickname: game.reviewed_by_nickname ?? undefined,
+  } } : {}) });
 });
 
 uncertainRulesRoutes.delete('/api/games/:id/uncertain-rules/:ruleId', requireUser, async (c) => {
@@ -257,4 +275,5 @@ uncertainRulesRoutes.delete('/api/games/:id/uncertain-rules/:ruleId', requireUse
   return c.json({ ok: true });
 });
 
+uncertainRulesRoutes.route('/', uncertainRuleDiscovery);
 export { uncertainRulesRoutes };

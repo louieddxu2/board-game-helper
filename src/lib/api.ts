@@ -4,7 +4,7 @@ import { filterGameCatalog, isStandaloneGame } from './gameCatalog';
 import { homeContentKey } from './homeCache';
 import { withReadTimeout } from './readTimeout';
 import type { AttributeRankingBallot } from '../shared/attributeRankingBallot';
-import type { ContributionKind } from '../shared/submissionTypes';
+import type { ContributionKind, SubmissionRequestOptions } from '../shared/submissionTypes';
 import { announceWriteBudgetExhausted, WRITE_BUDGET_EXHAUSTED, type WriteBudgetStatus } from './writeBudget';
 
 export class ApiError extends Error {
@@ -492,8 +492,8 @@ export const api = {
     await localDb.upsertGameSummary(response.game).catch(() => undefined);
     return response;
   },
-  submit: (input: SubmissionInput) => mutation<{ submissionId: string; ruleIds?: string[]; gameId: string; gameSlug: string; gameCreated: boolean; quota?: ContributionQuota; reused: boolean }>('/api/submissions', {
-    method: 'POST', body: JSON.stringify(input),
+  submit: (input: SubmissionInput, options?: SubmissionRequestOptions) => mutation<{ submissionId: string; ruleIds?: string[]; gameId: string; gameSlug: string; gameCreated: boolean; quota?: ContributionQuota; reused: boolean }>('/api/submissions', {
+    method: 'POST', body: JSON.stringify({ ...input, expectedAuthorId: options?.expectedAuthorId }), signal: options?.signal,
   }),
   rule: async (id: string, onUpdated?: (data: { rule: ApiRule }) => void) => {
     const cached = await localDb.getCachedRuleEntity(id).catch(() => undefined) as { data: ApiRule } | undefined;

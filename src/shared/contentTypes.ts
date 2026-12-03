@@ -130,6 +130,15 @@ export interface UncertainRuleOption {
   voteCount: number;
 }
 
+export const UNCERTAIN_OPTION_LIMIT = 12;
+
+export interface RecentUncertainQuestion {
+  id: string;
+  gameSlug: string;
+  gameName: string;
+  question: string;
+}
+
 export interface UncertainRulePoll {
   options: UncertainRuleOption[];
   myOptionId: string | null;

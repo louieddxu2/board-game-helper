@@ -49,6 +49,23 @@ export const localDbEdits = {
     return result;
   },
   removePending: async (id: string) => { await (await getDatabase()).delete('pending', id); notifyPending(); },
+  setPendingError: async (id: string, errorCode?: string) => {
+    const tx = (await getDatabase()).transaction('pending', 'readwrite');
+    const record = await tx.store.get(id);
+    if (record) await tx.store.put({ ...record, errorCode });
+    await tx.done;
+    notifyPending();
+  },
+  restorePendingDraft: (id: string, userId: string, draft: DraftRecord | QuestionDraftRecord) => writeDraft(async () => {
+    const tx = (await getDatabase()).transaction(['drafts', 'pending'], 'readwrite');
+    const pending = await tx.objectStore('pending').get(id);
+    if (!pending || pending.userId !== userId || !pending.errorCode) { await tx.done; return false; }
+    await tx.objectStore('drafts').put('entries' in draft ? { ...draft, id: questionDraftKey(userId) } : { ...draft, id: 'active' });
+    await tx.objectStore('pending').delete(id);
+    await tx.done;
+    notifyPending();
+    return true;
+  }),
   getPending: async (userId: string) => (await (await getDatabase()).getAll('pending')).filter((item) => item.userId === userId),
   cacheAttributeQuestion: async (data: AttributeQuestionPayload, scope: 'all' | 'collection' = 'all') => (await getDatabase()).put('cache', { key: 'attributes:question:v1', data, scope, cachedAt: Date.now() }),
   getLatestAttributeQuestion: async () => (await getDatabase()).get('cache', 'attributes:question:v1') as Promise<AttributeQuestionCacheRecord | undefined>,

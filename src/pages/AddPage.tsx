@@ -18,6 +18,7 @@ import { ApiError, api } from '../lib/api';
 import { collectEditionOptions, mergeEditionOptions } from '../lib/editionOptions';
 import { exactGameNameMatch } from '../lib/gameCatalog';
 import { localDb, type DraftRecord } from '../lib/localDb';
+import { pendingSubmissionError } from '../lib/pendingSync';
 import { parseRuleDraftImport } from '../lib/ruleDraftImport';
 import { hydrateRuleTags } from '../lib/tagHydration';
 import { hasRuleDraftContent, ruleDraftSummary } from '../lib/ruleDraftSummary';
@@ -343,7 +344,7 @@ export const AddPage = () => {
       return;
     }
     setSaving(true); setError('');
-    const payload: SubmissionInput = {
+    let payload: SubmissionInput = {
       ...(game ? { gameId: game.id } : { newGame: { displayName: gameQuery.trim(), englishName: englishName.trim() || undefined } }),
       idempotencyKey: crypto.randomUUID(),
       rules: validRules.map((rule) => ({
@@ -362,18 +363,24 @@ export const AddPage = () => {
     };
     let queued = false;
     try {
+      const keyless = (input: SubmissionInput) => JSON.stringify({ ...input, idempotencyKey: undefined });
+      const previous = (await localDb.getPending(user.id)).find(item => item.kind !== 'question' && keyless(item.payload) === keyless(payload));
+      if (previous) payload = { ...payload, idempotencyKey: previous.id };
       await localDb.addPending(user.id, payload);
       queued = true;
-      const result = await api.submit(payload);
-      await Promise.all([localDb.removePending(payload.idempotencyKey), draftStorage.clear(), localDb.invalidateHome(), localDb.invalidateGame(result.gameId)]);
+      const result = await api.submit(payload, { expectedAuthorId: user.id });
+      await Promise.all([draftStorage.clear(), localDb.invalidateHome(), localDb.invalidateGame(result.gameId),
+        payload.newGame ? localDb.invalidateGameCatalogSync() : Promise.resolve()]);
+      await localDb.removePending(payload.idempotencyKey);
       if (result.quota) setQuota(result.quota);
       const firstRule = result.ruleIds?.[0];
       uiHistory.navigate(() => navigate(`/games/${result.gameSlug}${firstRule ? `#rule-${firstRule}` : ''}`, { state: { justAdded: validRules.length, addedRuleIds: result.ruleIds ?? [] } }));
     } catch (caught) {
+      const blocked = pendingSubmissionError(caught);
+      if (queued && blocked) await localDb.setPendingError(payload.idempotencyKey, blocked).catch(() => undefined);
       if (caught instanceof ApiError && caught.code === 'PENDING_RULE_LIMIT_REACHED') setError(quotaLimitMessage);
       else if (caught instanceof ApiError && caught.code === 'PENDING_GAME_LIMIT_REACHED') setError(gameSelectionMessage);
       else if (caught instanceof ApiError && caught.code === 'invalid_rule_link_target' && game) {
-        await localDb.removePending(payload.idempotencyKey).catch(() => undefined);
         const gameId = game.id;
         const applyRules = async ({ game: detail }: { game: GameDetail }) => {
           const rules = await hydrateRuleTags(detail.rules.filter(rule => rule.status === 'published'));
@@ -381,7 +388,7 @@ export const AddPage = () => {
         };
         void localDb.invalidateGame(gameId).then(() => api.game(gameId, canEdit, applyRules)).then(applyRules).catch(() => undefined);
         setError('有關聯規則目前無法使用。請開啟「關聯規則」移除無法查看的連結，再送出。');
-      } else if (caught instanceof ApiError && caught.status === 401) setError('登入狀態已失效，請重新登入後再送出。');
+      } else if (caught instanceof ApiError && (caught.status === 401 || caught.code === 'submission_account_changed')) setError('登入狀態已變更，記錄已留在原帳號的待送清單。');
       else setError(queued ? '尚未成功同步，內容已保留在這台裝置，請稍後再試。' : '目前無法儲存本機備份，尚未送出。請保留此頁或先複製內容。');
     } finally { setSaving(false); }
   };

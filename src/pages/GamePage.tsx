@@ -254,7 +254,7 @@ export const GamePage = () => {
       </div>
     </header>
     {gameError && <div className="game-load-error" role="alert"><p>暫時無法更新，已保留目前內容。</p><button type="button" className="button secondary" onClick={() => void load()}>重新載入</button></div>}
-    {uncertain ? <UncertainRulesPanel game={game} /> : <>
+    {uncertain ? <UncertainRulesPanel game={game} onGameReviewed={review => setGame(current => current && { ...current, ...review })} /> : <>
     <RuleFilters filters={filters} />
     <div className="game-rules compact-rules">
       {visibleRules.map((rule) => {

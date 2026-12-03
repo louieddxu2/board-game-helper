@@ -4,6 +4,7 @@ import type { RuleLink } from './ruleLinks';
 
 export const CONTRIBUTION_RECORD_LIMIT = 6;
 export type ContributionKind = 'rule' | 'question';
+export type SubmissionRequestOptions = { expectedAuthorId: string; signal?: AbortSignal };
 
 export interface UncertainRuleInput {
   question: string;

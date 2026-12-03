@@ -51,11 +51,16 @@ const RulesSheet = ({ game }: { game: GameDetail }) => <div className="catalog-d
 
 export const CatalogPage = () => {
   usePageTitle(sitePageTitle('遊戲列表'));
-  const { canEdit, isAdmin, loading, user } = useSession();
+  const { canEdit, isAdmin, loading, user, uncertainSubmissions } = useSession();
   const { mode, canSwitch } = useSiteMode();
   const uncertainMode = mode === 'uncertain';
-  const seesUncertain = Boolean(isAdmin || (uncertainMode && canSwitch && canEdit));
+  const memberCatalog = Boolean(uncertainMode && uncertainSubmissions && user && !canEdit);
+  const staffSummary = Boolean(isAdmin || (uncertainMode && canSwitch && canEdit));
+  const seesUncertain = staffSummary || memberCatalog;
   const [uncertainGames, setUncertainGames] = useState<UncertainGameSummary[]>();
+  const [memberGames, setMemberGames] = useState<UncertainGameSummary[]>([]);
+  const [memberPage, setMemberPage] = useState<{ next?: string; cursor?: string; failed?: boolean }>({});
+  const [memberAttempt, setMemberAttempt] = useState(0);
   const [games, setGames] = useState<GameSummary[]>([]);
   const [viewParams, setViewParams] = useSearchParams();
   const navigationType = useNavigationType();
@@ -83,8 +88,9 @@ export const CatalogPage = () => {
 
   // Both modes list every listed game, with its uncertain count for admins. The uncertain mode also
   // lists games noted only as uncertain, which have no published rule and so are not in the catalog.
+  const questionGames = memberCatalog ? memberGames : staffSummary ? uncertainGames : undefined;
   const rows = useMemo<CatalogRow[]>(() => {
-    const uncertainById = new Map((uncertainGames ?? []).map((entry) => [entry.gameId, entry]));
+    const uncertainById = new Map((questionGames ?? []).map((entry) => [entry.gameId, entry]));
     const listedRows = games.map((game): CatalogRow => {
       const entry = uncertainById.get(game.id);
       const ruleUpdatedAt = game.latestRuleUpdatedAt ?? game.updatedAt;
@@ -95,12 +101,12 @@ export const CatalogPage = () => {
     });
     if (!uncertainMode) return listedRows;
     const listedIds = new Set(games.map((game) => game.id));
-    const uncertainOnly = (uncertainGames ?? []).filter((entry) => !listedIds.has(entry.gameId)).map((entry): CatalogRow => ({
+    const uncertainOnly = (questionGames ?? []).filter((entry) => !listedIds.has(entry.gameId)).map((entry): CatalogRow => ({
       game: { id: entry.gameId, slug: entry.slug, displayName: entry.displayName, englishName: entry.englishName ?? undefined, aliases: [], ruleCount: 0, updatedAt: entry.latestUpdatedAt },
       ruleCount: 0, uncertainCount: entry.uncertainCount, uncheckedCount: entry.uncheckedCount, updatedAt: entry.latestUpdatedAt,
     }));
     return [...listedRows, ...uncertainOnly];
-  }, [games, uncertainGames, uncertainMode]);
+  }, [games, questionGames, uncertainMode]);
 
   const filteredRows = useMemo(() => {
     const query = gameQuery.trim().toLocaleLowerCase();
@@ -151,11 +157,26 @@ export const CatalogPage = () => {
 
   useEffect(() => { if (!loading) void loadGames(); }, [loading, user?.id, canEdit]);
   useEffect(() => {
-    if (!seesUncertain) { setUncertainGames(undefined); return; }
+    if (!staffSummary) { setUncertainGames(undefined); return; }
     let active = true;
     void uncertainRulesApi.summary().then((response) => { if (active) setUncertainGames(response.games); }).catch(() => { if (active) setUncertainGames([]); });
     return () => { active = false; };
-  }, [seesUncertain, user?.id, isAdmin]);
+  }, [staffSummary, user?.id, isAdmin]);
+  useEffect(() => {
+    setMemberGames([]);
+    setMemberPage({});
+  }, [memberCatalog, user?.id]);
+  useEffect(() => {
+    if (!memberCatalog) return;
+    let active = true;
+    const cursor = memberPage.cursor;
+    void uncertainRulesApi.catalog(cursor).then(({ games, next }) => {
+      if (!active) return;
+      setMemberGames(current => cursor ? [...current, ...games] : games);
+      setMemberPage({ cursor, next });
+    }).catch(() => { if (active) setMemberPage({ cursor, failed: true }); });
+    return () => { active = false; };
+  }, [memberCatalog, memberPage.cursor, memberAttempt, user?.id]);
   useEffect(() => {
     setPendingRuleCounts({});
     setPendingGameIds([]);
@@ -256,5 +277,9 @@ export const CatalogPage = () => {
         </tbody>
       </table>
     </div>
+    {memberCatalog && memberPage.failed && <p className="form-error" role="alert">不確定規則列表載入失敗。
+      <button type="button" className="text-action" onClick={() => setMemberAttempt(value => value + 1)}>重試</button></p>}
+    {memberCatalog && memberPage.next && <button type="button" className="button secondary"
+      onClick={() => setMemberPage({ cursor: memberPage.next })}>載入更多有問題的遊戲</button>}
   </section>;
 };

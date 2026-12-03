@@ -10,6 +10,8 @@ import type { RouteEnv } from './env';
 import { uncertainRulesRoutes } from './routes/uncertainRules';
 import { uncertainRulePolls } from './routes/uncertainRulePolls';
 import { contributionRoutes } from './routes/contributions';
+import { rulesRoutes } from './routes/rules';
+import { submissionsRoutes } from './routes/submissions';
 
 type Role = 'admin' | 'editor';
 
@@ -24,9 +26,12 @@ const setup = () => {
     app.route('/', uncertainRulesRoutes);
     app.route('/', uncertainRulePolls);
     app.route('/', contributionRoutes);
+    app.route('/', rulesRoutes);
+    app.route('/', submissionsRoutes);
+    const rateLimiter = { limit: async () => ({ success: true }) };
     const send = (url: string, method: string, body?: unknown) => app.request(url, {
       method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-    }, enabled ? { ENABLE_UNCERTAIN_SUBMISSIONS: '1' } as RouteEnv : undefined);
+    }, enabled ? { ENABLE_UNCERTAIN_SUBMISSIONS: '1', WRITE_RATE_LIMITER: rateLimiter, PUBLIC_RATE_LIMITER: rateLimiter } : undefined);
     // Creating sends one question as a one-item record to /api/uncertain-rules, under this game unless
     // the path is 'new'; the reply also carries that question as `uncertainRule` to keep the checks short.
     const createOne = async (path: string, body: Record<string, unknown>) => {
@@ -223,10 +228,40 @@ test('review exposes only approved questions and keeps the original poll permiss
   const { uncertainRule: reviewed } = await approval.json() as { uncertainRule: UncertainRule };
   expect(reviewed.reviewStatus).toBe('reviewed');
   expect(await (await other('')).json()).toEqual({ uncertainRules: [expect.objectContaining({ id: question.id, canEdit: false })] });
+  expect(await (await other.send('/api/uncertain-rules/recent', 'GET')).json())
+    .toEqual({ questions: [expect.objectContaining({ id: question.id })] });
   expect((await other.send(`${poll}/options`, 'POST', { ...option, id: crypto.randomUUID() })).status).toBe(403);
   expect((await other.send(`${poll}/vote`, 'PUT', { previousOptionId: null, optionId: option.id })).status).toBe(200);
   const edited = await member(`/${question.id}`, 'PATCH', { details: '補充說明', baseUpdatedAt: reviewed.updatedAt });
   expect(edited.status).toBe(200);
   expect(await edited.json()).toMatchObject({ uncertainRule: { reviewStatus: 'pending' } });
   expect((await other.send(poll, 'GET')).status).toBe(404);
+  expect(await (await other.send('/api/uncertain-rules/catalog', 'GET')).json()).toEqual({ games: [] });
+});
+
+test('hiding an ordinary rule keeps its game reachable while a question remains', async () => {
+  const { h, as } = setup();
+  h.sqlite.exec(`INSERT INTO users(id, google_sub, email, email_normalized, created_at, last_login_at) VALUES
+    ('ur-member', 'ur-member', 'member@invalid.example', 'member@invalid.example', 1, 1),
+    ('ur-editor', 'ur-editor', 'editor@invalid.example', 'editor@invalid.example', 1, 1)`);
+  const member = as({ id: 'ur-member', roles: [] }, true);
+  const editor = as({ id: 'ur-editor', roles: ['editor'] }, true);
+  const rejected = await member.send('/api/submissions', 'POST', {
+    newGame: { displayName: '混合待審遊戲' }, idempotencyKey: 'mixed-wrong-account', expectedAuthorId: 'ur-editor', rules: [{ statement: '起始規則' }],
+  });
+  expect(rejected.status).toBe(409);
+  expect(await rejected.json()).toEqual({ error: 'submission_account_changed' });
+  const formal = await member.send('/api/submissions', 'POST', {
+    newGame: { displayName: '混合待審遊戲' }, idempotencyKey: 'mixed-formal-rule', expectedAuthorId: 'ur-member', rules: [{ statement: '起始規則' }],
+  });
+  expect(formal.status).toBe(201);
+  const { gameId, ruleIds: [ruleId] } = await formal.json() as { gameId: string; ruleIds: string[] };
+  const saved = await member.record({ gameId, idempotencyKey: 'mixed-question', rules: [{ question: '如何結算？' }] });
+  expect(saved.status).toBe(201);
+  const { uncertainRules: [question] } = await saved.json() as { uncertainRules: UncertainRule[] };
+  expect((await member.send(`/api/rules/${ruleId}/hide`, 'POST')).status).toBe(200);
+  expect((await editor.send(`/api/games/${gameId}/uncertain-rules`, 'GET')).status).toBe(200);
+  expect((await editor.send(`/api/games/${gameId}/uncertain-rules/${question.id}/review`, 'POST', { baseUpdatedAt: question.updatedAt })).status).toBe(200);
+  expect(h.sqlite.prepare('SELECT review_status, visibility, uncertain_public_count FROM games WHERE id = ?').get(gameId))
+    .toEqual({ review_status: 'reviewed', visibility: 'public', uncertain_public_count: 1 });
 });

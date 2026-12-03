@@ -1,8 +1,23 @@
 import { expect, test } from '@playwright/test';
 import type { ContributionsPayload, UncertainRule } from '../../src/shared/types';
 
+const enabled = process.env.CORE_TEST_ENABLE_UNCERTAIN_SUBMISSIONS === '1';
+
+test('ordinary members have no question entry or discovery requests when the feature is off', async ({ page, baseURL }) => {
+  test.skip(enabled, 'Requires the default Worker');
+  await page.context().addCookies([{ name: 'wbr_session', value: 'core-poll-member-session', url: baseURL! }]);
+  const discovery: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/uncertain-rules')) discovery.push(request.url()); });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: '帳號', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: '切換到不確定的桌遊規則' })).toHaveCount(0);
+  expect(discovery).toHaveLength(0);
+  expect((await page.request.get('/api/uncertain-rules/catalog')).status()).toBe(403);
+  expect((await page.request.post('/api/uncertain-rules', { data: {} })).status()).toBe(403);
+});
+
 test('an ordinary member has separate six-record allowances and can retry and submit for review', async ({ page, browser, baseURL }) => {
-  test.skip(process.env.CORE_TEST_ENABLE_UNCERTAIN_SUBMISSIONS !== '1', 'Requires the local Worker with question submissions enabled');
+  test.skip(!enabled, 'Requires the local Worker with question submissions enabled');
 
   const editor = await browser.newContext({ baseURL });
   try {
@@ -46,6 +61,12 @@ test('an ordinary member has separate six-record allowances and can retry and su
     const send = page.getByRole('button', { name: '送出 1 題' });
     await send.click();
     await expect(page.getByText('暫時無法送出，已保留在此裝置待重試。')).toBeVisible();
+    await page.context().addCookies([{ name: 'wbr_session', value: 'core-question-observer-session', url: baseURL! }]);
+    await send.click();
+    await expect(page.getByText('登入帳號已變更，記錄已留在原帳號的待送清單。')).toBeVisible();
+    expect(await (await page.request.get('/api/account/contributions?kind=question')).json())
+      .toMatchObject({ quota: { pendingRules: 0 } });
+    await page.context().addCookies([{ name: 'wbr_session', value: 'core-poll-member-session', url: baseURL! }]);
     const replay = page.waitForResponse(response => new URL(response.url()).pathname === questionPath && response.request().method() === 'POST');
     await send.click();
     const result = await replay;
@@ -60,10 +81,23 @@ test('an ordinary member has separate six-record allowances and can retry and su
       gameId, idempotencyKey: crypto.randomUUID(),
       rules: Array.from({ length: count }, (_, index) => ({ question: `後續問題 ${index + 1}` })),
     } });
+    await page.goto(`/add?game=${gameSlug}`);
+    await expect(page.getByText('未審核問題 1 / 6')).toBeVisible();
+    await question.click();
+    await page.keyboard.insertText('等待名額的問題');
     expect((await add(5)).status()).toBe(201);
     const full = await add(1);
     expect(full.status()).toBe(409);
     expect(await full.json()).toMatchObject({ error: 'PENDING_RULE_LIMIT_REACHED', quota: { pendingRules: 6, remainingRules: 0 } });
+    await send.click();
+    await expect(page.getByText('未審核問題已達上限。', { exact: true }).first()).toBeVisible();
+    await page.goto('/account');
+    const pending = page.locator('#pending-submissions');
+    await expect(pending.getByText('等待名額的問題')).toBeVisible();
+    await expect(pending.getByText('此類待審額度已滿。')).toBeVisible();
+    await pending.getByRole('button', { name: '編輯' }).click();
+    await page.getByRole('button', { name: '開啟待送紀錄' }).click();
+    await expect(question).toHaveValue('等待名額的問題');
 
     const editorPage = await editor.newPage();
     await editorPage.goto('/catalog?pending=1');
@@ -77,6 +111,46 @@ test('an ordinary member has separate six-record allowances and can retry and su
     expect((await add(1)).status()).toBe(201);
     const formal = await page.request.get('/api/account/contributions');
     expect(await formal.json()).toMatchObject({ quota: { pendingRules: 6, remainingRules: 0 } });
+  } finally {
+    await editor.close();
+  }
+});
+
+test('withdrawing an empty new game releases its slot and approval exposes the reopened game to members', async ({ page, browser, baseURL }) => {
+  test.skip(!enabled, 'Requires the local Worker with question submissions enabled');
+  const editor = await browser.newContext({ baseURL });
+  try {
+    expect((await editor.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+    await page.context().addCookies([{ name: 'wbr_session', value: 'core-question-observer-session', url: baseURL! }]);
+    const name = `只有問題的遊戲 ${crypto.randomUUID().slice(0, 6)}`;
+    const post = () => page.request.post('/api/uncertain-rules', { data: {
+      newGame: { displayName: name }, idempotencyKey: crypto.randomUUID(), rules: [{ question: '何時補牌？', tableRuling: '回合結束' }],
+    } });
+    const first = await post();
+    expect(first.status()).toBe(201);
+    const { gameId, gameSlug, uncertainRules: [original] } = await first.json() as { gameId: string; gameSlug: string; uncertainRules: UncertainRule[] };
+    const path = `/api/games/${gameId}/uncertain-rules`;
+    expect((await page.request.delete(`${path}/${original.id}`)).ok()).toBe(true);
+    expect(await (await page.request.get('/api/account/contributions?kind=question')).json())
+      .toMatchObject({ quota: { pendingGames: 0 } });
+    const repost = await post();
+    expect(repost.status()).toBe(201);
+    const { uncertainRules: [question] } = await repost.json() as { uncertainRules: UncertainRule[] };
+    expect(question.gameId).toBe(gameId);
+
+    await page.context().addCookies([{ name: 'wbr_session', value: 'core-poll-member-session', url: baseURL! }]);
+    expect(await (await page.request.get('/api/uncertain-rules/catalog')).json())
+      .toMatchObject({ games: expect.not.arrayContaining([expect.objectContaining({ gameId })]) });
+    const approval = await editor.request.post(`${path}/${question.id}/review`, { data: { baseUpdatedAt: question.updatedAt } });
+    expect(approval.status()).toBe(200);
+    expect(await (await page.request.get(`/api/games/${gameSlug}`)).json()).toMatchObject({ game: { reviewStatus: 'reviewed' } });
+    await page.goto('/catalog');
+    await page.getByRole('button', { name: '切換到不確定的桌遊規則' }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: '近期新增的不確定規則' })).toBeVisible();
+    await page.getByRole('link', { name: new RegExp(name) }).click();
+    await expect(page.getByText('何時補牌？')).toBeVisible();
   } finally {
     await editor.close();
   }

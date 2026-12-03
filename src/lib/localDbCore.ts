@@ -181,7 +181,7 @@ export interface DraftRecord {
   updatedAt: number;
 }
 
-export type PendingContribution = { id: string; userId: string; createdAt: number } & (
+export type PendingContribution = { id: string; userId: string; createdAt: number; errorCode?: string } & (
   { kind?: 'rule'; payload: SubmissionInput } | { kind: 'question'; payload: UncertainSubmissionInput }
 );
 

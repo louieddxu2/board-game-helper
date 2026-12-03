@@ -188,7 +188,7 @@ const UncertainAddForm = ({ ownerId, trusted, enabled, requestedGame, requestedN
       await autosave.saveNow();
       await localDb.addPendingQuestion(ownerId, submission);
       queuedKey = idempotencyKey;
-      const response = await uncertainRulesApi.create(target, input.rules, idempotencyKey);
+      const response = await uncertainRulesApi.create(target, input.rules, idempotencyKey, { expectedAuthorId: ownerId });
       accepted = true;
       await autosave.clear();
       await localDb.removePending(idempotencyKey);
@@ -200,7 +200,8 @@ const UncertainAddForm = ({ ownerId, trusted, enabled, requestedGame, requestedN
     } catch (error) {
       if (accepted) { showToast('伺服器已收到紀錄，本機清理未完成。再試一次會使用原本的送出紀錄。', 'info'); return; }
       if (error instanceof ApiError && [400, 403, 404, 409].includes(error.status)) {
-        if (queuedKey) await localDb.removePending(queuedKey).catch(() => undefined);
+        if (queuedKey && error.code !== 'submission_account_changed') await localDb.setPendingError(queuedKey, error.code).catch(() => undefined);
+        if (error.code === 'submission_account_changed') { showToast('登入帳號已變更，記錄已留在原帳號的待送清單。', 'info'); return; }
         lastSubmission.current = undefined;
         await autosave.saveNow();
         if (!trusted) setQuotaAttempt(value => value + 1);

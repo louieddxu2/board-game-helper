@@ -268,10 +268,14 @@ const changeRuleVisibility = async (c: AppContext, status: 'hidden' | 'published
     getDatabase(c).statement('UPDATE rules SET status = ?, hidden_at = ?, hidden_by = ?, updated_at = ? WHERE id = ?')
       .bind(status, status === 'hidden' ? timestamp : null, status === 'hidden' ? user.id : null, timestamp, id),
     ...(status === 'hidden' ? [getDatabase(c).statement(`
-      UPDATE games SET visibility = 'hidden', updated_at = ?
-      WHERE id = ? AND review_status = 'pending'
+      UPDATE games SET visibility = 'hidden', contribution_empty = 1, updated_at = ?
+      WHERE id = ? AND review_status = 'pending' AND visibility = 'public' AND merged_into_game_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM rules WHERE game_id = ? AND status = 'published')
-    `).bind(timestamp, row.game_id as string, row.game_id as string)] : []),
+        AND NOT EXISTS (SELECT 1 FROM uncertain_rules WHERE game_id = ?)
+    `).bind(timestamp, row.game_id as string, row.game_id as string, row.game_id as string)] : [
+      getDatabase(c).statement(`UPDATE games SET visibility = 'public', contribution_empty = 0 WHERE id = ? AND contribution_empty = 1`)
+        .bind(row.game_id as string),
+    ]),
     getDatabase(c).statement('UPDATE games SET updated_at = ? WHERE id = ?').bind(timestamp, row.game_id as string),
   ]);
   return c.json({ ok: true });

@@ -59,6 +59,12 @@ export const archivePollOption = async (db: Database, questionId: string, id: st
   return row ? toOption(row) : null;
 };
 
+export const removeEmptyPollOption = async (db: Database, questionId: string, id: string) => {
+  const result = await db.statement(`DELETE FROM uncertain_rule_options
+    WHERE question_id = ? AND id = ? AND id <> 'original' AND vote_count = 0`).bind(questionId, id).run();
+  return Boolean(result.meta?.changes);
+};
+
 export const setPollVote = async (
   db: Database, id: string, userId: string, previous: string | null, next: string | null,
 ): Promise<UncertainRuleVoteResult | null> => {

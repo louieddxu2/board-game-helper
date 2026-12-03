@@ -123,7 +123,7 @@ describe('core release gate wiring', () => {
     expect(packageJson.scripts['test:migrations:fresh']).toContain('CORE_TEST_DATABASE_MODE=fresh');
   });
 
-  test('browser release runner builds, prepares a local database and runs both suites', async () => {
+  test('browser release runner tests both question settings and Workspace with local data', async () => {
     vi.resetModules();
     vi.clearAllMocks();
     vi.stubEnv('RELEASE_GATE_ONLY', '0');
@@ -141,12 +141,16 @@ describe('core release gate wiring', () => {
       ])).toEqual([
         [process.execPath, [expect.stringMatching(/\/scripts\/prepare-core-test\.mjs$/u)]],
         [process.execPath, [expect.stringMatching(/\/@playwright\/test\/cli\.js$/u), 'test']],
+        [process.execPath, [expect.stringMatching(/\/scripts\/prepare-core-test\.mjs$/u)]],
+        [process.execPath, [expect.stringMatching(/\/@playwright\/test\/cli\.js$/u), 'test', 'uncertain-rule-contributions.spec.ts']],
         [process.execPath, [expect.stringMatching(/\/@playwright\/test\/cli\.js$/u), 'test',
           '--config', 'playwright.workspace-startup.config.ts',
           'tests/workspace-startup/backup-progress.spec.ts',
           'tests/workspace-startup/backup-restore.spec.ts',
           'tests/workspace-startup/input-focus.spec.ts']],
       ]);
+      expect(execFileSync.mock.calls.map(([, , options]) => options.env.CORE_TEST_ENABLE_UNCERTAIN_SUBMISSIONS))
+        .toEqual(['0', '0', '0', '1', '0']);
       expect(execSync.mock.invocationCallOrder[0]).toBeLessThan(execFileSync.mock.invocationCallOrder[0]);
       expect(rmSync).toHaveBeenCalledOnce();
       expect(execFileSync.mock.invocationCallOrder.at(-1)).toBeLessThan(rmSync.mock.invocationCallOrder[0]);
@@ -169,7 +173,8 @@ describe('core release gate wiring', () => {
       await import('./run-core-e2e.mjs');
       const suites = execFileSync.mock.calls.map(([, args]) => args.slice(1));
       expect(suites[1]).toEqual(['test', '--grep-invert', '@ui']);
-      expect(suites[2]).toEqual(expect.arrayContaining(['tests/workspace-startup/input-focus.spec.ts']));
+      expect(suites[3]).toEqual(['test', 'uncertain-rule-contributions.spec.ts']);
+      expect(suites[4]).toEqual(expect.arrayContaining(['tests/workspace-startup/input-focus.spec.ts']));
     } finally {
       vi.unstubAllEnvs();
       vi.restoreAllMocks();

@@ -8,7 +8,7 @@ import { buildUncertainRuleAiPrompt, buildUncertainRulePost } from '../lib/uncer
 import { ApiError } from '../lib/api';
 import { collectEditionOptions } from '../lib/editionOptions';
 import { uncertainRulesApi } from '../lib/uncertainRulesApi';
-import { RULE_CATEGORY_LABELS, type GameDetail, type UncertainRule } from '../shared/types';
+import { RULE_CATEGORY_LABELS, type GameDetail, type GameSummary, type UncertainRule } from '../shared/types';
 import { useWorkspaceBrowserBack } from '../workspace/useWorkspaceBrowserBack';
 
 const formatDate = (timestamp: number) => {
@@ -25,7 +25,10 @@ const settingsLabel = (rule: UncertainRule) => [
   ...(rule.editionNotes ?? []),
 ].join('・');
 
-export const UncertainRulesPanel = ({ game }: { game: GameDetail }) => {
+export const UncertainRulesPanel = ({ game, onGameReviewed }: {
+  game: GameDetail;
+  onGameReviewed?(review: Pick<GameSummary, 'reviewStatus' | 'reviewedAt' | 'reviewedByNickname'>): void;
+}) => {
   const { confirm } = useConfirm();
   const { showToast } = useToast();
   const [rules, setRules] = useState<UncertainRule[]>();
@@ -64,7 +67,9 @@ export const UncertainRulesPanel = ({ game }: { game: GameDetail }) => {
   const review = async (rule: UncertainRule) => {
     setBusyId(rule.id);
     try {
-      replace((await uncertainRulesApi.review(game.id, rule.id, rule.updatedAt)).uncertainRule);
+      const result = await uncertainRulesApi.review(game.id, rule.id, rule.updatedAt);
+      replace(result.uncertainRule);
+      if (result.gameReview) onGameReviewed?.(result.gameReview);
       showToast('已通過審核。');
     } catch (error) { showToast(questionWriteError(error, '審核失敗，請稍後再試。'), 'error'); }
     finally { setBusyId(undefined); }
@@ -137,6 +142,7 @@ const questionWriteError = (error: unknown, fallback: string) => {
   switch (error.code) {
     case 'PENDING_RULE_LIMIT_REACHED': return '未審核問題已達上限，無法再次送審。';
     case 'uncertain_original_has_votes': return '原有玩法已有投票。若玩法不同，請新增另一個選項。';
+    case 'uncertain_option_limit': return '這題的玩法選項已達上限。';
     case 'rule_changed_while_editing': return '問題已變更，請重新載入後再試。';
     default: return fallback;
   }

@@ -9,7 +9,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 
 vi.mock('../lib/api', () => ({ api: apiMock }));
-vi.mock('../lib/pendingSync', () => ({ flushPendingSubmissions: vi.fn() }));
+vi.mock('../lib/pendingSync', () => ({ flushPendingSubmissions: vi.fn().mockResolvedValue(0), stopPendingSubmissions: vi.fn() }));
 
 afterEach(() => {
   cleanup();

@@ -9,6 +9,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { writeHomeMode } from '../lib/homeMode';
 import { localDb } from '../lib/localDb';
 import { LoginPage } from './LoginPage';
+import { PendingContributionList } from './PendingContributionList';
 import { DeleteAccountDialog } from '../components/DeleteAccountDialog';
 import { NICKNAME_RULES, NicknameForm } from '../components/NicknameForm';
 import { uiHistory } from '../workspace/uiHistory';
@@ -52,7 +53,7 @@ export const AccountPage = () => {
   usePageTitle(sitePageTitle('我的帳號'));
   const navigate = useNavigate();
   const { confirm } = useConfirm();
-  const { user, realUser, loading, logout, canEdit, refresh } = useSession();
+  const { user, realUser, loading, logout, canEdit, isAdmin, uncertainSubmissions, refresh } = useSession();
   const [error, setError] = useState('');
   const [favoritesClearing, setFavoritesClearing] = useState(false);
   const [favoritesCleared, setFavoritesCleared] = useState(false);
@@ -189,6 +190,7 @@ export const AccountPage = () => {
     </header>
 
     {error && <p className="form-error" role="alert">{error}</p>}
+    <PendingContributionList userId={user.id} canOpenQuestions={Boolean(isAdmin || uncertainSubmissions)} />
     {!canEdit && <section className="account-card account-settings">
       <div className="account-section-heading"><h2>投稿狀態與權限</h2></div>
       <p className="account-help">你可以投稿規則與建立遊戲，並在這裡查看額度和處理狀態。</p>

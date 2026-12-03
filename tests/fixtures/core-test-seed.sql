@@ -10,6 +10,10 @@ INSERT INTO users (id, google_sub, email, email_normalized, created_at, last_log
   ('core-poll-member', 'core-poll-member', 'poll-member@example.invalid', 'poll-member@example.invalid', 1, 1);
 INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES
   ('3ca2ed1494dcf50ff7117f6dd4c1dfd778b6526497fa273f0a5ce996645425f6', 'core-poll-member', 1, 4102444800000, 1);
+INSERT INTO users (id, google_sub, email, email_normalized, created_at, last_login_at) VALUES
+  ('core-question-observer', 'core-question-observer', 'question-observer@example.invalid', 'question-observer@example.invalid', 1, 1);
+INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES
+  ('cd432bc7011b231e1ff51fb7309c4641c56b046c005393b5bb74b3f9e7e86078', 'core-question-observer', 1, 4102444800000, 1);
 
 -- A schema-only export has no active game snapshot. Start from an empty real
 -- snapshot; submissions then publish their normal versioned catalog deltas.

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api } from '../lib/api';
 import type { SessionUser } from '../shared/types';
 import type { WriteBudgetStatus } from '../lib/writeBudget';
-import { flushPendingSubmissions } from '../lib/pendingSync';
+import { flushPendingSubmissions, stopPendingSubmissions } from '../lib/pendingSync';
 
 export type MockRole = 'unauthenticated' | 'user' | 'editor' | 'admin' | null;
 
@@ -72,10 +72,10 @@ export const SessionProvider = ({ children }: PropsWithChildren) => {
 
   useEffect(() => {
     if (!user) return;
-    const synchronize = () => { void flushPendingSubmissions(user.id); };
+    const synchronize = () => { void flushPendingSubmissions(user.id).catch(() => undefined); };
     synchronize();
     window.addEventListener('online', synchronize);
-    return () => window.removeEventListener('online', synchronize);
+    return () => { stopPendingSubmissions(user.id); window.removeEventListener('online', synchronize); };
   }, [user]);
 
   const realIsAdmin = Boolean(user?.roles.includes('admin'));
@@ -107,18 +107,19 @@ export const SessionProvider = ({ children }: PropsWithChildren) => {
     realIsAdmin,
     mockRole: activeMockRole,
     setMockRole,
-    devLogin: async () => { const response = await api.devLogin(); setUser(response.user); },
-    googleLogin: async (credential) => { const response = await api.googleLogin(credential); setUser(response.user); return Boolean(response.firstLogin); },
+    devLogin: async () => { if (user) stopPendingSubmissions(user.id); const response = await api.devLogin(); setUser(response.user); },
+    googleLogin: async (credential) => {
+      if (user) stopPendingSubmissions(user.id);
+      const response = await api.googleLogin(credential);
+      setUser(response.user);
+      return Boolean(response.firstLogin);
+    },
     logout: async () => {
+      if (user) stopPendingSubmissions(user.id);
       setMockRole(null);
-      try {
-        await api.logout();
-      } finally {
-        // The local UI must not keep presenting an authenticated session when
-        // the server-side logout request is unavailable or fails.
-        setUser(null);
-        setWriteBudget(null);
-      }
+      setUser(null);
+      setWriteBudget(null);
+      await api.logout();
     },
   }), [effectiveUser, user, loading, googleClientId, localDevLogin, uncertainSubmissions, writeBudget, refresh, canEdit, isAdmin, realIsAdmin, activeMockRole, setMockRole]);
 

@@ -11,7 +11,7 @@ import { setNoCache, ruleSelect, homeRuleSelect, toRule, cleanTagNames, cleanEdi
 import { contributionErrorCode, initialReviewStatus, isTrustedEditor, queryContributionQuota } from '../contributions';
 import { isSafeExternalUrl } from '../../src/shared/externalUrl';
 import { ensureRuleGameVariantStatements, resolveRuleBaseGame } from '../data/gameEntities';
-import { findGameByRequestedName } from '../data/gameNameMatch';
+import { findGameByRequestedName, reopenEmptyContributionGame } from '../data/gameNameMatch';
 import { locateRuleLinks } from '../../src/shared/ruleLinks';
 import { publishedRuleLinkTargets, ruleLinksSchema, serializeRuleLinks } from '../data/ruleLinks';
 
@@ -26,6 +26,7 @@ export const submissionSchema = z.object({
   sourceLabel: z.string().trim().max(300).optional(),
   sourceUrl: z.url().max(2000).refine(isSafeExternalUrl, 'source_url_must_be_https').optional().or(z.literal('')),
   idempotencyKey: z.string().min(8).max(120),
+  expectedAuthorId: z.string().min(1).max(120).optional(),
   rules: z.array(z.object({
     statement: z.string().trim().min(1).max(2000),
     ruleLinks: ruleLinksSchema.optional(),
@@ -56,6 +57,7 @@ submissionsRoutes.post('/api/submissions', requireUser, async (c) => {
   const parsed = submissionSchema.safeParse(await c.req.json());
   if (!parsed.success) return c.json({ error: 'invalid_submission', issues: parsed.error.issues }, 400);
   const user = c.get('user')!;
+  if (parsed.data.expectedAuthorId && parsed.data.expectedAuthorId !== user.id) return c.json({ error: 'submission_account_changed' }, 409);
   const findExisting = () => getDatabase(c).statement(`
     SELECT s.id, s.game_id, g.slug game_slug
     FROM submissions s JOIN games g ON g.id = s.game_id
@@ -102,8 +104,13 @@ submissionsRoutes.post('/api/submissions', requireUser, async (c) => {
     const requested = parsed.data.newGame!;
     const normalizedName = normalizeText(requested.displayName);
     const existingGame = await findGameByRequestedName(getDatabase(c), [requested.displayName, requested.englishName]);
+    const reopened = !existingGame && await findGameByRequestedName(getDatabase(c), [requested.displayName, requested.englishName], user.id);
     if (existingGame) {
       if (!await useBaseGame(existingGame.id)) return c.json({ error: 'game_not_found' }, 404);
+    } else if (reopened) {
+      if (quota && quota.remainingGames < 1) return c.json({ error: 'PENDING_GAME_LIMIT_REACHED', quota }, 409);
+      if (!await useBaseGame(reopened.id)) return c.json({ error: 'game_not_found' }, 404);
+      statements.push(reopenEmptyContributionGame(getDatabase(c), reopened.id, timestamp));
     } else {
       if (quota && quota.remainingGames < 1) {
         return c.json({ error: 'PENDING_GAME_LIMIT_REACHED', quota }, 409);

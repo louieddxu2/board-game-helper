@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../lib/api';
 import { uncertainRulePollApi } from '../lib/uncertainRulePollApi';
 import type { UncertainRuleOption, UncertainRulePoll } from '../shared/types';
+import { UNCERTAIN_OPTION_LIMIT } from '../shared/contentTypes';
 import { UNCERTAIN_RULE_PREFERENCE_LABEL } from './UncertainRuleFields';
 
 const updateOption = (options: UncertainRuleOption[], option: UncertainRuleOption) => options.some(({ id }) => id === option.id)
@@ -47,6 +48,8 @@ export const UncertainRulePollPanel = ({ ruleId }: { ruleId: string }) => {
       } else if (error instanceof ApiError && error.status === 404) {
         setPoll(undefined);
         setLoadError(404);
+      } else if (error instanceof ApiError && error.code === 'uncertain_option_limit') {
+        setMessage(`每題最多 ${UNCERTAIN_OPTION_LIMIT} 個玩法選項。`);
       } else {
         setMessage(errorMessage);
       }
@@ -78,6 +81,11 @@ export const UncertainRulePollPanel = ({ ruleId }: { ruleId: string }) => {
     setPoll((current) => current && { ...current, options: updateOption(current.options, saved.option) });
   }, '更新選項失敗，請再試一次。');
 
+  const remove = (option: UncertainRuleOption) => run(async () => {
+    await uncertainRulePollApi.remove(ruleId, option.id);
+    setPoll(current => current && { ...current, options: current.options.filter(candidate => candidate.id !== option.id) });
+  }, '目前無法移除這個選項，請重新載入確認票數。');
+
   return <section className="uncertain-poll" aria-label="玩法投票" aria-busy={busy}>
     {poll.options.length === 0 && <p className="muted">目前還沒有玩法選項。</p>}
     {poll.options.length > 0 && <ul className="uncertain-poll-options" aria-label="玩法選項">
@@ -94,6 +102,8 @@ export const UncertainRulePollPanel = ({ ruleId }: { ruleId: string }) => {
             {poll.canManage && <button type="button" className="text-action" disabled={busy}
               aria-label={`${option.archived ? '恢復' : '封存'}玩法：${option.statement}`}
               onClick={() => void archive(option)}>{option.archived ? '恢復' : '封存'}</button>}
+            {poll.canAddOption && option.id !== 'original' && option.voteCount === 0 && <button type="button" className="text-action"
+              disabled={busy} aria-label={`移除玩法：${option.statement}`} onClick={() => void remove(option)}>移除</button>}
           </div>
         </li>;
       })}
@@ -107,7 +117,9 @@ export const UncertainRulePollPanel = ({ ruleId }: { ruleId: string }) => {
       </div>
     </form>}
     {poll.canAddOption && !draft && <div>
-      <button type="button" className="text-action" disabled={busy} onClick={() => setDraft({ statement: '' })}>新增玩法</button>
+      {poll.options.length < UNCERTAIN_OPTION_LIMIT
+        ? <button type="button" className="text-action" disabled={busy} onClick={() => setDraft({ statement: '' })}>新增玩法</button>
+        : <p className="muted">每題最多 {UNCERTAIN_OPTION_LIMIT} 個玩法選項。</p>}
     </div>}
     {message && <p className="form-error" role="alert">{message}</p>}
   </section>;
