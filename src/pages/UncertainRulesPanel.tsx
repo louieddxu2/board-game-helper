@@ -45,8 +45,8 @@ export const UncertainRulesPanel = ({ game, onGameReviewed }: {
   };
   useEffect(load, [game.id]);
   useEffect(() => {
-    if (rules?.some(rule => hash === `#question-${rule.id}`)) {
-      document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
+    if (rules?.some(rule => hash === `#question-${encodeURIComponent(rule.id)}`)) {
+      document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView?.({ block: 'start' });
     }
   }, [hash, rules?.length]);
 
@@ -103,7 +103,8 @@ export const UncertainRulesPanel = ({ game, onGameReviewed }: {
     <div className="uncertain-rule-list">
       {loadFailed && <div className="game-load-error" role="alert"><p>暫時無法載入。</p><button type="button" className="button secondary" onClick={load}>重新載入</button></div>}
       {!loadFailed && !rules && <p className="muted">載入中…</p>}
-      {rules?.length === 0 && <div className="empty-state"><p>還沒有記下不確定的規則。</p><Link className="text-action" to={`/add?game=${encodeURIComponent(game.slug)}`}>記下第一題</Link></div>}
+      {hash.startsWith('#question-') && rules && !rules.some(rule => hash === `#question-${encodeURIComponent(rule.id)}`) && <p className="muted">目前無法查看這個問題。</p>}
+      {rules?.length === 0 && <div className="empty-state"><p>還沒有記下不確定的規則。</p><Link className="text-action" to={`/add?kind=question&game=${encodeURIComponent(game.slug)}`}>記下第一題</Link></div>}
       {rules?.map((rule) => <div className="uncertain-rule-item" id={`question-${rule.id}`} key={rule.id}>
         <label className="uncertain-rule-pick">
           <input type="checkbox" checked={selected.has(rule.id)} onChange={() => toggleSelected(rule.id)} />

@@ -86,7 +86,7 @@ app.use('/sitemap.xml', async (c, next) => {
 
 const isPublicCacheableRequest = (method: string, path: string) => method === 'GET' && (
   ['/api/home', '/api/tags', '/api/tags/changes', '/api/game-catalog', '/api/game-catalog/changes', '/api/attributes/vote-subjects', '/api/attributes/table', '/api/attributes/table/changes'].includes(path)
-  || /^\/api\/games\/[^/]+$/.test(path)
+  || /^\/api\/games\/[^/]+(?:\/overview)?$/.test(path)
 );
 
 app.use('/api/*', async (c, next) => {

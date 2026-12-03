@@ -102,9 +102,9 @@ gamesRoutes.post('/api/games/:id/view', async (c) => {
   return c.json({ success: true, counted });
 });
 
-gamesRoutes.get('/api/games/:identifier', async (c) => {
-  const identifier = c.req.param('identifier');
-  const includePrivate = c.req.query('includePrivate') === '1'
+const gameDetail = async (c: AppContext, overview = false) => {
+  const identifier = c.req.param('identifier') ?? '';
+  const includePrivate = !overview && c.req.query('includePrivate') === '1'
     && Boolean(c.get('user')?.roles.some((role) => role === 'editor' || role === 'admin'));
   const findGame = (key: string) => getDatabase(c).statement(`
     SELECT g.id, g.slug, g.display_name, g.english_name, g.updated_at, g.entity_kind,
@@ -133,7 +133,7 @@ gamesRoutes.get('/api/games/:identifier', async (c) => {
   const [aliasesResult, rulesResult, externalResourcesResult, variantsResult] = await Promise.all([
     getDatabase(c).statement('SELECT alias FROM game_aliases WHERE game_id = ? ORDER BY alias')
       .bind(game.id).all<{ alias: string }>(),
-    getDatabase(c).statement(`${gameRuleSelect}
+    overview ? Promise.resolve({ results: [] as RuleRow[] }) : getDatabase(c).statement(`${gameRuleSelect}
       WHERE r.game_id = ?${includePrivate ? '' : " AND r.status = 'published'"}
       ORDER BY CASE r.flow_stage
         WHEN 'setup' THEN 1 WHEN 'round' THEN 2 WHEN 'action' THEN 3
@@ -157,13 +157,13 @@ gamesRoutes.get('/api/games/:identifier', async (c) => {
         AND variant.merged_into_game_id IS NULL
         AND (
           ? = 1
-          OR EXISTS (
+          OR ${overview ? "variant.visibility = 'public'" : `EXISTS (
             SELECT 1
             FROM rule_game_variants linked_variant
             JOIN rules linked_rule ON linked_rule.id = linked_variant.rule_id
             WHERE linked_variant.game_id = variant.id
               AND linked_rule.status = 'published'
-          )
+          )`}
         )
       ORDER BY CASE variant.entity_kind WHEN 'expansion' THEN 1 WHEN 'version' THEN 2 ELSE 3 END,
         variant.display_name, variant.id
@@ -174,7 +174,7 @@ gamesRoutes.get('/api/games/:identifier', async (c) => {
   const nicknameMap = await resolvePublicNicknames(getDatabase(c), ruleRows);
   const detail: GameDetail = {
     ...toGame(game),
-    ruleCount: ruleRows.length,
+    ruleCount: overview ? game.rule_count ?? 0 : ruleRows.length,
     aliases: (aliasesResult.results ?? []).map((row) => row.alias),
     rules: ruleRows.map((row) => toRule(row, undefined, nicknameMap, publishedRuleIds)),
     variants: (variantsResult.results ?? []).map((row) => ({
@@ -188,7 +188,10 @@ gamesRoutes.get('/api/games/:identifier', async (c) => {
   };
   setNoCache(c);
   return c.json({ game: detail, rulesComplete: includePrivate });
-});
+};
+
+gamesRoutes.get('/api/games/:identifier', c => gameDetail(c));
+gamesRoutes.get('/api/games/:identifier/overview', c => gameDetail(c, true));
 
 const gameSchema = z.object({
   displayName: z.string().trim().min(1).max(120),

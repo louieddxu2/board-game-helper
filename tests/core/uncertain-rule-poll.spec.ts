@@ -23,7 +23,7 @@ for (const mobile of [true, false]) {
         if (request.method() === 'GET' && new URL(request.url()).pathname === api) reads.push(request.url());
       });
       await page.goto(`/games/${gameSlug}`);
-      await activate(page.getByRole('button', { name: '切換到不確定的桌遊規則' }));
+      await page.getByRole('combobox', { name: '顯示內容' }).selectOption('uncertain');
       await expect(page.getByText('同分時怎麼領獎？')).toBeVisible();
       expect(reads).toHaveLength(0);
 

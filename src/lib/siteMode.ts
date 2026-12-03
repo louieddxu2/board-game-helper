@@ -1,20 +1,28 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * The site's two faces: 玩錯的桌遊規則 (wrong) and 不確定的桌遊規則 (uncertain).
- * The mode is a per-device preference and never part of the URL; a URL that names
- * one specific item will decide its own mode once uncertain items get their own links.
- */
-export type SiteMode = 'wrong' | 'uncertain';
+/** Device-level browsing preference. Post and review actions have their own scope. */
+export type SiteMode = 'wrong' | 'uncertain' | 'all';
 
 export const SITE_MODE_STORAGE_KEY = 'site_mode';
 const SITE_MODE_EVENT = 'site-mode-change';
 
-export const SITE_TITLES: Record<SiteMode, string> = { wrong: '玩錯的桌遊規則', uncertain: '不確定的桌遊規則' };
-export const SITE_MARKS: Record<SiteMode, string> = { wrong: '✓', uncertain: '?' };
+export const SITE_MODES: ReadonlyArray<{ value: SiteMode; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'wrong', label: '只看規則' },
+  { value: 'uncertain', label: '只看問題' },
+];
+
+export const parseSiteMode = (value: string | null): SiteMode => value === 'all' || value === 'uncertain' ? value : 'wrong';
+
+export const gameContentMode = (preference: SiteMode, hash: string, canReadQuestions: boolean): SiteMode => {
+  if (preference === 'all') return 'all';
+  if (hash.startsWith('#rule-')) return 'wrong';
+  if (canReadQuestions && hash.startsWith('#question-')) return 'uncertain';
+  return preference;
+};
 
 export const readSiteMode = (): SiteMode => {
-  try { return localStorage.getItem(SITE_MODE_STORAGE_KEY) === 'uncertain' ? 'uncertain' : 'wrong'; } catch { return 'wrong'; }
+  try { return parseSiteMode(localStorage.getItem(SITE_MODE_STORAGE_KEY)); } catch { return 'wrong'; }
 };
 
 export const writeSiteMode = (mode: SiteMode) => {

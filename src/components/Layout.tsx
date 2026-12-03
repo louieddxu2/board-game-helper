@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { useSiteMode } from '../hooks/useSiteMode';
 import { localDb } from '../lib/localDb';
-import { SITE_MARKS, SITE_TITLES } from '../lib/siteMode';
+import { gameContentMode, parseSiteMode, SITE_MODES } from '../lib/siteMode';
 import { SearchModal } from './SearchModal';
 import { HomeStats } from './HomeStats';
 import { ScrollToTop } from './ScrollToTop';
@@ -34,29 +34,36 @@ const NavIcon = ({ name }: { name: keyof typeof navIconPaths }) => (
 
 export const Layout = () => {
   const location = useLocation();
-  const { user, canEdit, isAdmin, realIsAdmin, mockRole, logout } = useSession();
+  const navigate = useNavigate();
+  const { user, isAdmin, realIsAdmin, mockRole, loading } = useSession();
   const [pendingCount, setPendingCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const isAddFormPage = location.pathname === '/add' && Boolean(user);
   const gamePathMatch = location.pathname.match(/^\/games\/([^/]+)$/);
   const currentGameIdentifier = gamePathMatch ? decodeURIComponent(gamePathMatch[1]) : undefined;
   const addRuleHref = currentGameIdentifier ? `/add?game=${encodeURIComponent(currentGameIdentifier)}` : '/add';
-  const { mode, canSwitch, setMode } = useSiteMode();
-  const otherMode = mode === 'wrong' ? 'uncertain' : 'wrong';
+  const { mode, canSwitch, showRules, setMode } = useSiteMode();
+  const displayedMode = gamePathMatch ? gameContentMode(mode, location.hash, canSwitch) : mode;
+  const changeMode = (value: string) => {
+    const next = parseSiteMode(value);
+    setMode(next);
+    if ((next === 'wrong' && location.hash.startsWith('#question-')) || (next === 'uncertain' && location.hash.startsWith('#rule-'))) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: location.state });
+    }
+  };
 
   useEffect(() => {
     let active = true;
     const refreshPendingCount = () => {
       if (!user) { setPendingCount(0); return; }
       void localDb.getPending(user.id).then((pending) => {
-        if (active) setPendingCount(pending.reduce((total, item) =>
-          (item.kind === 'question') === (mode === 'uncertain') ? total + item.payload.rules.length : total, 0));
-      });
+        if (active) setPendingCount(pending.reduce((total, item) => total + item.payload.rules.length, 0));
+      }).catch(() => undefined);
     };
     refreshPendingCount();
     window.addEventListener('rules-pending-change', refreshPendingCount);
     return () => { active = false; window.removeEventListener('rules-pending-change', refreshPendingCount); };
-  }, [user?.id, mode]);
+  }, [user?.id]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -84,12 +91,14 @@ export const Layout = () => {
     <ScrollToTop />
     <a className="skip-link" href="#main-content">跳至主要內容</a>
     <header className="site-header">
-      <div className={`brand-row site-mode-${mode}`}>
-        <NavLink to="/" className="brand" aria-label={`${SITE_TITLES[mode]}首頁`}>
-          <span className="brand-mark">{SITE_MARKS[mode]}</span>
-          <strong>{SITE_TITLES[mode]}</strong>
+      <div className="brand-row">
+        <NavLink to="/" className="brand" aria-label="玩錯的桌遊規則首頁">
+          <span className="brand-mark">✓</span>
+          <strong>玩錯的桌遊規則</strong>
         </NavLink>
-        {canSwitch && <button type="button" className="site-mode-switch" aria-label={`切換到${SITE_TITLES[otherMode]}`} title={`切換到${SITE_TITLES[otherMode]}`} onClick={() => setMode(otherMode)}>⇄{SITE_MARKS[otherMode]}</button>}
+        {canSwitch && <select className="site-mode-switch" aria-label="顯示內容" value={displayedMode} onChange={event => changeMode(event.target.value)}>
+          {SITE_MODES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>}
       </div>
       {headerAction && <div className="site-header-action">{headerAction}</div>}
       <nav className="desktop-nav" aria-label="主要導覽">
@@ -112,7 +121,7 @@ export const Layout = () => {
       <NavLink to={user ? '/account' : '/login'}><span aria-hidden="true"><NavIcon name="account" /></span><small>{user ? '帳號' : '登入'}</small></NavLink>
     </nav>}
     <footer>
-      {location.pathname === '/' && <HomeStats />}
+      {location.pathname === '/' && !loading && showRules && <HomeStats />}
       <span>把踩過的坑，化為下次的提醒。</span>
       <NavLink to="/privacy">隱私與資料</NavLink>
     </footer>

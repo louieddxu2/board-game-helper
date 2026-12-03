@@ -4,7 +4,6 @@ import { useConfirm } from '../context/ConfirmContext';
 import { localDb, type PendingContribution } from '../lib/localDb';
 import { pendingContributionDraft } from '../lib/pendingContributionDraft';
 import { flushPendingSubmissions, stopPendingSubmissions } from '../lib/pendingSync';
-import { writeSiteMode } from '../lib/siteMode';
 
 const failureLabel = (code: string) => {
   switch (code) {
@@ -45,8 +44,7 @@ export const PendingContributionList = ({ userId, canOpenQuestions }: { userId: 
     if (original && !await confirm({ title: '編輯這筆待送紀錄？', message: '這會取代目前同類型的本機草稿。', confirmLabel: '開啟待送紀錄' })) return;
     const draft = await pendingContributionDraft(item);
     if (await localDb.restorePendingDraft(item.id, userId, draft)) {
-      writeSiteMode(item.kind === 'question' ? 'uncertain' : 'wrong');
-      navigate('/add');
+      navigate(item.kind === 'question' ? '/add?kind=question' : '/add');
     }
   });
   const discard = (item: PendingContribution) => act(async () => {

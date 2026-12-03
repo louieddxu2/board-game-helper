@@ -2,11 +2,32 @@ import { Hono } from 'hono';
 import type { RecentUncertainQuestion, UncertainGameSummary } from '../../src/shared/contentTypes';
 import { requireUser, type AppVariables } from '../auth';
 import { getDatabase } from '../data/database';
+import { questionAccess } from '../data/uncertainRuleAccess';
 import type { RouteEnv } from '../env';
 import { setNoCache } from './shared';
 
 export const uncertainRuleDiscovery = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 const pageSize = 48;
+
+uncertainRuleDiscovery.get('/api/uncertain-rules/lookup', requireUser, async (c) => {
+  const user = c.get('user')!;
+  const admin = user.roles.includes('admin');
+  const enabled = c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1';
+  if (!admin && !enabled) return c.json({ error: 'forbidden' }, 403);
+  const ids = [...new Set((c.req.query('ids') ?? '').split(',').filter(Boolean))];
+  if (ids.length > pageSize || ids.some(id => id.length > 100)) return c.json({ error: 'invalid_game_ids' }, 400);
+  setNoCache(c);
+  if (!ids.length) return c.json({ counts: [] });
+  const staff = admin || user.roles.includes('editor');
+  const access = questionAccess(user, enabled);
+  const { results = [] } = await getDatabase(c).statement(`
+    SELECT g.id AS gameId, ${staff ? `(SELECT COUNT(*) FROM uncertain_rules INDEXED BY idx_uncertain_rules_game
+      WHERE game_id = g.id ${admin ? '' : `AND ${access.predicate}`})` : 'g.uncertain_public_count'} AS count
+    FROM json_each(?) candidate CROSS JOIN games g ON g.id = candidate.value
+    WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL
+  `).bind(...(staff && !admin ? access.bindings : []), JSON.stringify(ids)).all<{ gameId: string; count: number }>();
+  return c.json({ counts: results.filter(entry => entry.count > 0) });
+});
 
 uncertainRuleDiscovery.get('/api/uncertain-rules/catalog', requireUser, async (c) => {
   if (c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1') return c.json({ error: 'forbidden' }, 403);
@@ -25,7 +46,7 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/catalog', requireUser, async (c
 });
 
 uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c) => {
-  if (c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1') return c.json({ error: 'forbidden' }, 403);
+  if (c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1' && !c.get('user')!.roles.includes('admin')) return c.json({ error: 'forbidden' }, 403);
   setNoCache(c);
   const { results = [] } = await getDatabase(c).statement(`
     SELECT q.id, g.slug AS gameSlug, g.display_name AS gameName, q.question

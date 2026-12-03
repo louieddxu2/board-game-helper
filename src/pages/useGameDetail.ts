@@ -11,13 +11,13 @@ interface GameState {
   error?: 'not-found' | 'unavailable';
 }
 
-export const useGameDetail = (identifier: string, justAdded?: number) => {
+export const useGameDetail = (identifier: string, justAdded?: number, showRules = true, enabled = true) => {
   const [state, setState] = useState<GameState>({ identifier, loading: true });
   const activeIdentifier = useRef<string | undefined>(identifier);
   const requestId = useRef(0);
 
   const load = useCallback(async (invalidate = false) => {
-    if (activeIdentifier.current !== identifier) return;
+    if (!enabled || activeIdentifier.current !== identifier) return;
     const request = ++requestId.current;
     const isCurrent = () => activeIdentifier.current === identifier && requestId.current === request;
     setState(current => ({ identifier, game: current.identifier === identifier ? current.game : undefined, loading: true }));
@@ -27,6 +27,7 @@ export const useGameDetail = (identifier: string, justAdded?: number) => {
       if (!isCurrent()) return;
       const hydration = ++hydrationId;
       setState({ identifier, game, loading: false });
+      if (!showRules) return;
       // Optional tag names must not block reading the rules or overwrite votes.
       void hydrateGameTags(game).then(hydrated => {
         if (!isCurrent() || hydration !== hydrationId) return;
@@ -59,7 +60,7 @@ export const useGameDetail = (identifier: string, justAdded?: number) => {
         supersedeGameRefreshes();
         await localDb.invalidateGame(identifier);
       }
-      const response = await api.game(identifier, false, updated => {
+      const response = !showRules ? await api.gameOverview(identifier) : await api.game(identifier, false, updated => {
         updateReceived = true;
         apply(updated);
       });
@@ -67,7 +68,7 @@ export const useGameDetail = (identifier: string, justAdded?: number) => {
     } catch (caught) {
       fail(caught);
     }
-  }, [identifier]);
+  }, [identifier, enabled, showRules]);
 
   useEffect(() => {
     activeIdentifier.current = identifier;
@@ -81,6 +82,6 @@ export const useGameDetail = (identifier: string, justAdded?: number) => {
       ...current, game: typeof update === 'function' ? update(current.game) : update,
     });
   }, [identifier]);
-  const current: GameState = state.identifier === identifier ? state : { identifier, loading: true };
+  const current: GameState = enabled && state.identifier === identifier ? state : { identifier, loading: true };
   return { ...current, reload, setGame };
 };

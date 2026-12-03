@@ -15,6 +15,7 @@ import { localDb } from '../lib/localDb';
 import { applyRuleImportance, updateRuleImportanceCount } from '../lib/ruleImportance';
 import { canUserEditRule } from '../lib/rulePermissions';
 import { hydrateRuleTags } from '../lib/tagHydration';
+import { gameContentMode } from '../lib/siteMode';
 import type { PersonalHomeGame } from '../shared/types';
 import type { RuleCard as RuleCardType, TagSummary } from '../shared/types';
 import { ExternalResourcesDialog, GameEditor, RuleEditor } from './GamePageDialogs';
@@ -30,11 +31,18 @@ const estimateTitleWidthUnits = (title: string) => Math.max(1, Math.ceil(Array.f
 export const GamePage = () => {
   const { identifier = '' } = useParams();
   const location = useLocation();
-  const { canEdit, user, isAdmin } = useSession();
-  const uncertain = useSiteMode().mode === 'uncertain';
+  const { canEdit, user, isAdmin, loading: sessionLoading } = useSession();
+  const { canSwitch, mode, waitingForQuestions } = useSiteMode();
+  const questionTarget = location.hash.startsWith('#question-');
+  const waitingForContent = waitingForQuestions || Boolean(sessionLoading && !user && questionTarget);
+  const contentMode = gameContentMode(mode, location.hash, canSwitch);
+  const showRules = contentMode !== 'uncertain';
+  const showQuestions = contentMode !== 'wrong';
   const canEditRule = (rule: RuleCardType) => canUserEditRule(rule, user, isAdmin);
   const { showToast } = useToast();
-  const { game, setGame, loading, error: gameError, reload: load } = useGameDetail(identifier, (location.state as { justAdded?: number } | null)?.justAdded);
+  const { game, setGame, loading, error: gameError, reload: load } = useGameDetail(
+    identifier, (location.state as { justAdded?: number } | null)?.justAdded, showRules, !waitingForContent,
+  );
   const [classificationTags, setClassificationTags] = useState<TagSummary[]>([]);
   const [editing, setEditing] = useState<RuleCardType>();
   const [editingGame, setEditingGame] = useState(false);
@@ -96,11 +104,12 @@ export const GamePage = () => {
     setRemovingFavoriteId(undefined);
   }, [identifier]);
   useEffect(() => {
+    if (!showRules || waitingForContent) return;
     let active = true;
     const applyTags = (data: { tags: TagSummary[] }) => { if (active) setClassificationTags(data.tags); };
     void api.tags(undefined, applyTags).then(applyTags).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [showRules, waitingForContent]);
   useEffect(() => {
     if (!game || !user) return;
     const today = new Date().toISOString().slice(0, 10);
@@ -125,7 +134,7 @@ export const GamePage = () => {
     void api.markFavoriteSeen(game.id).catch(() => undefined);
   }, [game?.id, user?.id, favorite]);
   useEffect(() => {
-    if (!game || !user) {
+    if (!game || !user || !showRules) {
       setImportantRuleIds([]);
       setImportanceReady(false);
       return;
@@ -141,7 +150,7 @@ export const GamePage = () => {
       if (active) setImportanceReady(false);
     });
     return () => { active = false; };
-  }, [game?.id, user?.id]);
+  }, [game?.id, user?.id, showRules]);
 
   const filters = useRuleFilters(game?.rules ?? NO_RULES, classificationTags);
   const { togglePlayerCounts, toggleEdition, toggleTag, visibleRules } = filters;
@@ -254,7 +263,9 @@ export const GamePage = () => {
       </div>
     </header>
     {gameError && <div className="game-load-error" role="alert"><p>暫時無法更新，已保留目前內容。</p><button type="button" className="button secondary" onClick={() => void load()}>重新載入</button></div>}
-    {uncertain ? <UncertainRulesPanel game={game} onGameReviewed={review => setGame(current => current && { ...current, ...review })} /> : <>
+    {questionTarget && !canSwitch && <p className="muted">目前無法查看這個問題。</p>}
+    {showRules && showQuestions && <h2 className="game-content-heading">玩錯的規則</h2>}
+    {showRules && <>
     <RuleFilters filters={filters} />
     <div className="game-rules compact-rules">
       {visibleRules.map((rule) => {
@@ -293,6 +304,8 @@ export const GamePage = () => {
       </div>}
     </div>
     </>}
+    {showRules && showQuestions && <h2 className="game-content-heading">不確定的規則</h2>}
+    {showQuestions && <UncertainRulesPanel game={game} onGameReviewed={review => setGame(current => current && { ...current, ...review })} />}
     {game.aliases.length > 0 && <aside className="alias-box"><strong>也可以用這些名稱找到</strong><p>{game.aliases.join('・')}</p></aside>}
     {editing && <RuleEditor game={game} rule={editing} onClose={() => setEditing(undefined)} onSaved={async () => { setEditing(undefined); await load(); }} />}
     {editingGame && <GameEditor game={game} onClose={() => setEditingGame(false)} onSaved={async () => { setEditingGame(false); await load(); }} />}

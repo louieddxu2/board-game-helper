@@ -8,6 +8,8 @@ import type { RouteEnv } from './env';
 describe('public read authentication boundary', () => {
   test('keeps ordinary game details on the public fast path', () => {
     expect(isPublicReadRequest('GET', 'https://rules.example/api/games/emberleaf')).toBe(true);
+    expect(isPublicReadRequest('GET', 'https://rules.example/api/games/emberleaf/overview')).toBe(true);
+    expect(isPublicReadRequest('GET', 'https://rules.example/api/games/emberleaf/uncertain-rules')).toBe(false);
   });
 
   test('keeps the weekly catalog snapshot and version changes on the public fast path', () => {

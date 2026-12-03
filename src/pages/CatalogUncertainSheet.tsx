@@ -18,7 +18,7 @@ export const CatalogUncertainSheet = ({ gameId, slug }: { gameId: string; slug: 
   if (!rules) return <p className="catalog-loading">正在載入不確定的規則…</p>;
   return <div className="catalog-detail-wrap">
     {rules.length === 0 ? <p className="catalog-rules-empty">這款遊戲沒有不確定的規則。</p> : <ul className="catalog-rule-list">
-      {rules.map((rule) => <li key={rule.id}><Link to={`/games/${slug}`}>
+      {rules.map((rule) => <li key={rule.id}><Link to={`/games/${encodeURIComponent(slug)}#question-${encodeURIComponent(rule.id)}`}>
         <span className="catalog-rule-text">{rule.question}</span>
         <span className={rule.checkedAt === null ? 'catalog-status catalog-status-draft' : 'catalog-status catalog-status-published'}>{rule.checkedAt === null ? '沒查過BGG' : '已查過BGG無答案'}</span>
       </Link></li>)}

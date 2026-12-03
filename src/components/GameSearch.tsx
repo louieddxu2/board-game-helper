@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { SiteMode } from '../lib/siteMode';
 import { api } from '../lib/api';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
 import type { GameSummary } from '../shared/types';
@@ -13,6 +14,7 @@ interface Props {
   allowCreate?: boolean;
   onCreate?(name: string): void;
   includeGamesWithoutPublishedRules?: boolean;
+  browseMode?: SiteMode;
   /** The create option's wording around the typed name; defaults to recording the game's first wrong rule. */
   createLabel?: (name: string) => string;
   placeholder?: string;
@@ -76,7 +78,7 @@ export function formatGameSearchDisplay(
   };
 }
 
-export const GameSearch = ({ value, onChange, onSelect, selectedId, allowCreate, onCreate, includeGamesWithoutPublishedRules = false, createLabel = (name) => `＋ 新增「${name}」的第一條玩錯規則`, placeholder = '搜尋遊戲名稱...', inlineResults = false, emptyResults, clearable = false }: Props) => {
+export const GameSearch = ({ value, onChange, onSelect, selectedId, allowCreate, onCreate, includeGamesWithoutPublishedRules = false, browseMode = 'wrong', createLabel = (name) => `＋ 新增「${name}」的第一條玩錯規則`, placeholder = '搜尋遊戲名稱...', inlineResults = false, emptyResults, clearable = false }: Props) => {
   const inputId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -85,6 +87,7 @@ export const GameSearch = ({ value, onChange, onSelect, selectedId, allowCreate,
   const query = useDebouncedValue(rawQuery);
   const [games, setGames] = useState<GameSummary[]>([]);
   const [resultQuery, setResultQuery] = useState('');
+  const [resultMode, setResultMode] = useState(browseMode);
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [searchAttempt, setSearchAttempt] = useState(0);
@@ -101,7 +104,7 @@ export const GameSearch = ({ value, onChange, onSelect, selectedId, allowCreate,
   const meetsMinimum = isEnglishOnly ? rawQuery.length >= 2 : rawQuery.length >= 1;
   const isCurrentQuery = query === rawQuery;
   const waitingForDebounce = Boolean(rawQuery && !isCurrentQuery);
-  const hasCurrentResults = Boolean(rawQuery && isCurrentQuery && resultQuery === rawQuery);
+  const hasCurrentResults = Boolean(rawQuery && isCurrentQuery && resultQuery === rawQuery && resultMode === browseMode);
   const visibleGames = hasCurrentResults ? games : [];
   const visibleError = hasCurrentResults && searchError;
   const visibleLoading = Boolean(rawQuery && meetsMinimum
@@ -129,14 +132,19 @@ export const GameSearch = ({ value, onChange, onSelect, selectedId, allowCreate,
       if (active) {
         setGames(response.games);
         setResultQuery(query);
+        setResultMode(browseMode);
         setActiveIndex(-1);
         setSearchError(false);
       }
     };
-    api.searchGames(query, apply, { includeGamesWithoutPublishedRules }).then(apply).catch(() => {
+    const request = browseMode === 'wrong'
+      ? api.searchGames(query, apply, { includeGamesWithoutPublishedRules })
+      : api.browseGames(query, browseMode);
+    request.then(apply).catch(() => {
       if (active) {
         setGames([]);
         setResultQuery(query);
+        setResultMode(browseMode);
         setSearchError(true);
       }
     }).finally(() => {
@@ -144,7 +152,7 @@ export const GameSearch = ({ value, onChange, onSelect, selectedId, allowCreate,
         setLoading(false);
     });
     return () => { active = false; };
-  }, [includeGamesWithoutPublishedRules, query, selectedId, searchAttempt]);
+  }, [browseMode, includeGamesWithoutPublishedRules, query, selectedId, searchAttempt]);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       if (!inlineResults && !containerRef.current?.contains(event.target as Node) && !resultsRef.current?.contains(event.target as Node)) {

@@ -76,5 +76,5 @@ test('editing a question saves every setting it carries', async () => {
 test('an empty list offers to note the first question', async () => {
   mocks.list.mockResolvedValue({ uncertainRules: [] });
   renderDialog();
-  expect(await screen.findByRole('link', { name: '記下第一題' })).toHaveAttribute('href', '/add?game=bean');
+  expect(await screen.findByRole('link', { name: '記下第一題' })).toHaveAttribute('href', '/add?kind=question&game=bean');
 });

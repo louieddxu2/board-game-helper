@@ -1,6 +1,7 @@
 import type { AccountCreatedRulesPayload, AccountDeletionSummary, AccountModifiedRulesPayload, AccountPayload, AttributeCatalogChangesPayload, AttributeCatalogPayload, AttributeComparisonResult, AttributeMatrixValue, ContributionQuota, ContributionsPayload, EditorAdminPayload, FavoriteMutationPayload, GameCatalogChangesPayload, GameCatalogPayload, GameDetail, GameExternalResource, GameSummary, HomePayload, PersonalHomePayload, PublicTagCatalogChangesPayload, PublicTagCatalogPayload, ReviewBatch, ReviewContent, ReviewProposal, RuleCard, RuleImportanceMutationPayload, RuleImportancePayload, RuleContributor, RuleRevision, SessionUser, SubmissionInput, TagSummary } from '../shared/types';
 import { localDb, type AttributeCatalogCacheRecord, type GameCatalogCacheRecord } from './localDb';
 import { filterGameCatalog, isStandaloneGame } from './gameCatalog';
+import type { SiteMode } from './siteMode';
 import { homeContentKey } from './homeCache';
 import { withReadTimeout } from './readTimeout';
 import type { AttributeRankingBallot } from '../shared/attributeRankingBallot';
@@ -411,6 +412,23 @@ export const api = {
       options,
     ),
   }),
+  browseGames: async (query: string, mode: SiteMode): Promise<{ games: Array<GameSummary & { uncertainCount?: number }> }> => {
+    const candidates = filterGameCatalog((await gameCatalog()).games, query, mode === 'wrong' ? 20 : 48, {
+      includeGamesWithoutPublishedRules: mode !== 'wrong',
+    });
+    const needsLookup = mode === 'all' ? candidates.filter(game => (game.publishedRuleCount ?? game.ruleCount) === 0) : candidates;
+    if (mode === 'wrong' || !needsLookup.length) return { games: candidates };
+    const ids = needsLookup.map(game => game.id).join(',');
+    const data = await uncachedRead<{ counts: { gameId: string; count: number }[] }>(
+      `/api/uncertain-rules/lookup?ids=${encodeURIComponent(ids)}`, 'checks question visibility only for matched catalog games',
+    );
+    const counts = new Map(data.counts.map(({ gameId, count }) => [gameId, count]));
+    return { games: candidates.flatMap(game => {
+      const uncertainCount = counts.get(game.id) ?? 0;
+      const hasRules = mode === 'all' && (game.publishedRuleCount ?? game.ruleCount) > 0;
+      return hasRules || uncertainCount ? [{ ...game, uncertainCount }] : [];
+    }) };
+  },
   tags: async (ids?: string[], onUpdated?: (data: { tags: TagSummary[] }) => void) => {
     if (!ids?.length) {
       const cached = await localDb.getCachedPublicTags().catch(() => undefined);
@@ -469,6 +487,11 @@ export const api = {
       if (gameContentKey(updated.game) !== gameContentKey(stale.data)) onUpdated?.(updated);
     }).catch(() => undefined);
     return { game: stale.data };
+  },
+  gameOverview: async (identifier: string) => {
+    const cached = await localDb.getCachedGame(identifier, false).catch(() => undefined);
+    if (cached) return { game: { ...cached.data, rules: [] } };
+    return uncachedRead<{ game: GameDetail }>(`/api/games/${encodeURIComponent(identifier)}/overview`, 'question-only view loads game context without its regular rules');
   },
   catalogGames,
   syncCatalogGames,

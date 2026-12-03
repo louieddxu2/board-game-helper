@@ -52,15 +52,12 @@ const RulesSheet = ({ game }: { game: GameDetail }) => <div className="catalog-d
 export const CatalogPage = () => {
   usePageTitle(sitePageTitle('遊戲列表'));
   const { canEdit, isAdmin, loading, user, uncertainSubmissions } = useSession();
-  const { mode, canSwitch } = useSiteMode();
-  const uncertainMode = mode === 'uncertain';
-  const memberCatalog = Boolean(uncertainMode && uncertainSubmissions && user && !canEdit);
-  const staffSummary = Boolean(isAdmin || (uncertainMode && canSwitch && canEdit));
-  const seesUncertain = staffSummary || memberCatalog;
+  const { canSwitch, showRules: prefersRules, showQuestions: prefersQuestions } = useSiteMode();
   const [uncertainGames, setUncertainGames] = useState<UncertainGameSummary[]>();
   const [memberGames, setMemberGames] = useState<UncertainGameSummary[]>([]);
   const [memberPage, setMemberPage] = useState<{ next?: string; cursor?: string; failed?: boolean }>({});
   const [memberAttempt, setMemberAttempt] = useState(0);
+  const [questionMatches, setQuestionMatches] = useState<{ query: string; games: UncertainGameSummary[] }>();
   const [games, setGames] = useState<GameSummary[]>([]);
   const [viewParams, setViewParams] = useSearchParams();
   const navigationType = useNavigationType();
@@ -73,8 +70,14 @@ export const CatalogPage = () => {
   const [loadingGameId, setLoadingGameId] = useState<string>();
   const [error, setError] = useState('');
   const [pendingRuleCounts, setPendingRuleCounts] = useState<Record<string, number>>({});
+  const [pendingQuestionCounts, setPendingQuestionCounts] = useState<Record<string, number>>({});
   const [pendingGameIds, setPendingGameIds] = useState<string[]>([]);
   const onlyPending = canEdit && viewParams.get('pending') === '1';
+  const showRules = prefersRules || onlyPending;
+  const showQuestions = prefersQuestions || Boolean(onlyPending && canSwitch);
+  const memberCatalog = Boolean(showQuestions && uncertainSubmissions && user && !canEdit);
+  const staffSummary = Boolean(showQuestions && canSwitch && (canEdit || isAdmin));
+  const seesUncertain = memberCatalog || staffSummary;
   const detailRequestId = useRef(0);
   const sort = parseCatalogSort(viewParams.get('sort'), viewParams.get('dir'));
   const updateView = (patch: { q?: string; game?: string; pending?: boolean; sort?: string; dir?: string }) => setViewParams(current => {
@@ -86,38 +89,41 @@ export const CatalogPage = () => {
     return next;
   }, { replace: true });
 
-  // Both modes list every listed game, with its uncertain count for admins. The uncertain mode also
-  // lists games noted only as uncertain, which have no published rule and so are not in the catalog.
-  const questionGames = memberCatalog ? memberGames : staffSummary ? uncertainGames : undefined;
+  const questionGames = useMemo(() => {
+    const entries = memberCatalog ? memberGames : staffSummary ? uncertainGames ?? [] : [];
+    const matches = memberCatalog && questionMatches?.query === gameQuery.trim() ? questionMatches.games : [];
+    return new Map([...matches, ...entries].map(entry => [entry.gameId, entry]));
+  }, [memberCatalog, memberGames, staffSummary, uncertainGames, questionMatches, gameQuery]);
   const rows = useMemo<CatalogRow[]>(() => {
-    const uncertainById = new Map((questionGames ?? []).map((entry) => [entry.gameId, entry]));
-    const listedRows = games.map((game): CatalogRow => {
-      const entry = uncertainById.get(game.id);
+    const listedGames = showRules ? games : [];
+    const listedRows = listedGames.map((game): CatalogRow => {
+      const entry = questionGames.get(game.id);
       const ruleUpdatedAt = game.latestRuleUpdatedAt ?? game.updatedAt;
       return {
         game, ruleCount: game.ruleCount, uncertainCount: entry?.uncertainCount ?? 0, uncheckedCount: entry?.uncheckedCount ?? 0,
-        updatedAt: uncertainMode && entry ? Math.max(ruleUpdatedAt, entry.latestUpdatedAt) : ruleUpdatedAt,
+        updatedAt: entry ? Math.max(ruleUpdatedAt, entry.latestUpdatedAt) : ruleUpdatedAt,
       };
     });
-    if (!uncertainMode) return listedRows;
-    const listedIds = new Set(games.map((game) => game.id));
-    const uncertainOnly = (questionGames ?? []).filter((entry) => !listedIds.has(entry.gameId)).map((entry): CatalogRow => ({
+    if (!showQuestions) return listedRows;
+    const listedIds = new Set(listedGames.map((game) => game.id));
+    const uncertainOnly = [...questionGames.values()].filter((entry) => !listedIds.has(entry.gameId)).map((entry): CatalogRow => ({
       game: { id: entry.gameId, slug: entry.slug, displayName: entry.displayName, englishName: entry.englishName ?? undefined, aliases: [], ruleCount: 0, updatedAt: entry.latestUpdatedAt },
       ruleCount: 0, uncertainCount: entry.uncertainCount, uncheckedCount: entry.uncheckedCount, updatedAt: entry.latestUpdatedAt,
     }));
     return [...listedRows, ...uncertainOnly];
-  }, [games, questionGames, uncertainMode]);
+  }, [games, questionGames, showRules, showQuestions]);
 
   const filteredRows = useMemo(() => {
     const query = gameQuery.trim().toLocaleLowerCase();
+    const matchedIds = new Set(memberCatalog && questionMatches?.query === gameQuery.trim() ? questionMatches.games.map(game => game.gameId) : []);
     return sortCatalogRows(rows.filter(({ game }) => {
-      if (onlyPending && !(pendingRuleCounts[game.id] || pendingGameIds.includes(game.id))) return false;
-      if (!query) return true;
+      if (onlyPending && !(pendingRuleCounts[game.id] || pendingQuestionCounts[game.id] || pendingGameIds.includes(game.id))) return false;
+      if (!query || matchedIds.has(game.id)) return true;
       return [game.displayName, game.englishName, ...(game.aliases ?? [])]
         .some((name) => name?.toLocaleLowerCase().includes(query));
     }), sort);
-  }, [gameQuery, rows, onlyPending, pendingRuleCounts, pendingGameIds, sort]);
-  const sortKeys = CATALOG_SORT_KEYS.filter((key) => key !== 'uncertain' || seesUncertain);
+  }, [gameQuery, rows, onlyPending, pendingRuleCounts, pendingQuestionCounts, pendingGameIds, questionMatches, memberCatalog, sort]);
+  const sortKeys = CATALOG_SORT_KEYS.filter(key => (key !== 'uncertain' || seesUncertain) && (key !== 'rules' || showRules));
   const applySort = (next: CatalogSort | undefined) => updateView({ sort: next?.key, dir: next?.direction });
   const sortHeader = (key: CatalogSortKey) => {
     const active = sort?.key === key;
@@ -155,7 +161,7 @@ export const CatalogPage = () => {
     }
   };
 
-  useEffect(() => { if (!loading) void loadGames(); }, [loading, user?.id, canEdit]);
+  useEffect(() => { if (!loading && showRules) void loadGames(); }, [loading, user?.id, canEdit, showRules]);
   useEffect(() => {
     if (!staffSummary) { setUncertainGames(undefined); return; }
     let active = true;
@@ -178,22 +184,41 @@ export const CatalogPage = () => {
     return () => { active = false; };
   }, [memberCatalog, memberPage.cursor, memberAttempt, user?.id]);
   useEffect(() => {
+    if (!memberCatalog || !gameQuery.trim()) { setQuestionMatches(undefined); return; }
+    let active = true;
+    const query = gameQuery.trim();
+    const timer = setTimeout(() => {
+      void api.browseGames(query, 'uncertain').then(({ games }) => {
+        if (!active) return;
+        setQuestionMatches({ query, games: games.map(game => ({
+          gameId: game.id, slug: game.slug, displayName: game.displayName, englishName: game.englishName ?? null,
+          uncertainCount: game.uncertainCount ?? 0, uncheckedCount: 0, latestUpdatedAt: game.updatedAt,
+        })) });
+      }).catch(() => undefined);
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [memberCatalog, gameQuery]);
+  useEffect(() => {
     setPendingRuleCounts({});
+    setPendingQuestionCounts({});
     setPendingGameIds([]);
     if (!canEdit) return;
     let active = true;
-    void (uncertainMode ? api.editorContributions('question') : api.editorContributions()).then((data) => {
+    void Promise.all([
+      showRules ? api.editorContributions() : undefined,
+      showQuestions ? api.editorContributions('question') : undefined,
+    ]).then(([rules, questions]) => {
       if (!active) return;
-      setPendingRuleCounts(Object.fromEntries(data.games.map((row) => [row.gameId, row.pendingRuleCount])));
-      setPendingGameIds(data.pendingGameIds);
+      setPendingRuleCounts(Object.fromEntries((rules?.games ?? []).map(row => [row.gameId, row.pendingRuleCount])));
+      setPendingQuestionCounts(Object.fromEntries((questions?.games ?? []).map(row => [row.gameId, row.pendingRuleCount])));
+      setPendingGameIds(rules?.pendingGameIds ?? questions?.pendingGameIds ?? []);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [canEdit, uncertainMode, user?.id]);
+  }, [canEdit, showRules, showQuestions, user?.id]);
 
   const toggleGame = (game: GameSummary) => updateView({ game: expandedGameId === game.id ? undefined : game.id });
   const availableExpandedGameId = rows.some(({ game }) => game.id === expandedGameId) ? expandedGameId : undefined;
-  // The uncertain mode's rows open into uncertain questions, which load themselves.
-  const ruleSheetGameId = uncertainMode ? undefined : availableExpandedGameId;
+  const ruleSheetGameId = showRules ? availableExpandedGameId : undefined;
   useEffect(() => {
     const requestId = ++detailRequestId.current;
     setExpandedGame(undefined);
@@ -220,7 +245,7 @@ export const CatalogPage = () => {
   }, [ruleSheetGameId, canEdit]);
 
   if (loading) return <section className="catalog-page"><h1>正在確認權限…</h1></section>;
-  const columnCount = seesUncertain ? 6 : 5;
+  const columnCount = 4 + Number(showRules) + Number(seesUncertain);
 
   return <section className="catalog-page">
     <header className="catalog-header">
@@ -228,7 +253,7 @@ export const CatalogPage = () => {
         <h1>遊戲列表</h1>
         <span className="catalog-count" role="status">{gameQuery.trim() || onlyPending ? `${filteredRows.length} / ${rows.length}` : rows.length} 款</span>
       </div>
-      {canEdit && <button type="button" className="button secondary catalog-sync-button" onClick={() => void syncGames()}>同步目錄</button>}
+      {canEdit && showRules && <button type="button" className="button secondary catalog-sync-button" onClick={() => void syncGames()}>同步目錄</button>}
     </header>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="catalog-toolbar">
@@ -245,9 +270,9 @@ export const CatalogPage = () => {
       </select></label>
     </div>
     <div className="catalog-sheet-scroll">
-      <table className={seesUncertain ? 'catalog-table has-uncertain' : 'catalog-table'}>
-        <colgroup><col className="catalog-col-expand" /><col className="catalog-col-game" /><col className="catalog-col-english" /><col className="catalog-col-count" />{seesUncertain && <col className="catalog-col-uncertain" />}<col className="catalog-col-date" /></colgroup>
-        <thead><tr><th aria-label="展開"></th>{sortHeader('name')}{sortHeader('english')}{sortHeader('rules')}{seesUncertain && sortHeader('uncertain')}{sortHeader('updated')}</tr></thead>
+      <table className={`catalog-table${seesUncertain ? ' has-uncertain' : ''}${showRules ? '' : ' questions-only'}`}>
+        <colgroup><col className="catalog-col-expand" /><col className="catalog-col-game" /><col className="catalog-col-english" />{showRules && <col className="catalog-col-count" />}{seesUncertain && <col className="catalog-col-uncertain" />}<col className="catalog-col-date" /></colgroup>
+        <thead><tr><th aria-label="展開"></th>{sortHeader('name')}{sortHeader('english')}{showRules && sortHeader('rules')}{seesUncertain && sortHeader('uncertain')}{sortHeader('updated')}</tr></thead>
         <tbody>
           {filteredRows.length === 0 && !error && <tr><td colSpan={columnCount} className="catalog-empty-cell">找不到符合名稱的遊戲。</td></tr>}
           {filteredRows.map(({ game, ruleCount, uncertainCount, uncheckedCount, updatedAt }) => <Fragment key={game.id}>
@@ -267,12 +292,16 @@ export const CatalogPage = () => {
               <td className="catalog-expand-cell"><span className="catalog-expand-icon" aria-hidden="true">{expandedGameId === game.id ? '−' : '+'}</span></td>
               <td className="catalog-game-name"><ScrollableGameName name={game.displayName} emphasized /></td>
               <td data-label="英文名稱" className="catalog-game-english">{game.englishName ? <ScrollableGameName name={game.englishName} /> : '—'}</td>
-              <td data-label="規則數" data-mobile-label="規則" className="catalog-game-count">{ruleCount}{!uncertainMode && canEdit && Boolean(pendingRuleCounts[game.id]) && <small>・待審核 {pendingRuleCounts[game.id]}</small>}{canEdit && pendingGameIds.includes(game.id) && <small>・新遊戲待審核</small>}</td>
-              {seesUncertain && <td data-label="不確定" data-mobile-label="不確定" className="catalog-game-uncertain">{uncertainCount}{uncheckedCount > 0 && <small>・未查 {uncheckedCount}</small>}{uncertainMode && Boolean(pendingRuleCounts[game.id]) && <small>・待審核 {pendingRuleCounts[game.id]}</small>}</td>}
+              {showRules && <td data-label="規則數" data-mobile-label="規則" className="catalog-game-count">{ruleCount}{canEdit && Boolean(pendingRuleCounts[game.id]) && <small>・待審核 {pendingRuleCounts[game.id]}</small>}{canEdit && pendingGameIds.includes(game.id) && <small>・新遊戲待審核</small>}</td>}
+              {seesUncertain && <td data-label="不確定" data-mobile-label="不確定" className="catalog-game-uncertain">{uncertainCount}{uncheckedCount > 0 && <small>・未查 {uncheckedCount}</small>}{Boolean(pendingQuestionCounts[game.id]) && <small>・待審核 {pendingQuestionCounts[game.id]}</small>}</td>}
               <td data-label="最後更新" data-mobile-label="更新" className="catalog-game-updated">{formatDate(updatedAt)}</td>
             </tr>
-            {expandedGameId === game.id && <tr className="catalog-detail-row"><td colSpan={columnCount} className="catalog-detail-cell">{uncertainMode ? <CatalogUncertainSheet gameId={game.id} slug={game.slug} />
-              : loadingGameId === game.id ? <p className="catalog-loading">正在載入規則…</p> : expandedGame?.id === game.id ? <RulesSheet game={expandedGame} /> : null}</td></tr>}
+            {expandedGameId === game.id && <tr className="catalog-detail-row"><td colSpan={columnCount} className="catalog-detail-cell">
+              {showRules && showQuestions && <h3 className="catalog-content-heading">玩錯的規則</h3>}
+              {showRules && (loadingGameId === game.id ? <p className="catalog-loading">正在載入規則…</p> : expandedGame?.id === game.id ? <RulesSheet game={expandedGame} /> : null)}
+              {showRules && showQuestions && <h3 className="catalog-content-heading">不確定的規則</h3>}
+              {showQuestions && <CatalogUncertainSheet gameId={game.id} slug={game.slug} />}
+            </td></tr>}
           </Fragment>)}
         </tbody>
       </table>

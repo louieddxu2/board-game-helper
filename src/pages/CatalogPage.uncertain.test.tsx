@@ -36,16 +36,17 @@ afterEach(() => { cleanup(); writeSiteMode('wrong'); vi.unstubAllGlobals(); });
 
 test('an admin sees each game’s uncertain count and sorts by a column header', async () => {
   const user = userEvent.setup();
+  writeSiteMode('all');
   renderCatalog();
   const alpha = (await screen.findByText('甲遊戲')).closest('tr') as HTMLElement;
   await waitFor(() => expect(within(alpha).getByText('・未查 1')).toBeInTheDocument());
-  expect(rowNames()).toEqual(['甲遊戲', '乙遊戲']);
+  expect(rowNames()).toEqual(['甲遊戲', '乙遊戲', '丙遊戲']);
   await user.click(screen.getByRole('button', { name: /規則數/ }));
-  expect(rowNames()).toEqual(['乙遊戲', '甲遊戲']);
+  expect(rowNames()).toEqual(['乙遊戲', '甲遊戲', '丙遊戲']);
   expect(search).toContain('sort=rules');
   expect(screen.getByRole('columnheader', { name: /規則數/ })).toHaveAttribute('aria-sort', 'descending');
   await user.click(screen.getByRole('button', { name: /規則數/ }));
-  expect(rowNames()).toEqual(['甲遊戲', '乙遊戲']);
+  expect(rowNames()).toEqual(['丙遊戲', '甲遊戲', '乙遊戲']);
   expect(search).toContain('dir=asc');
 });
 
@@ -67,19 +68,19 @@ test('everyone else sees no uncertain column and loads no counts', async () => {
   expect(mocks.summary).not.toHaveBeenCalled();
 });
 
-test('the uncertain mode keeps every listed game, adds the rule-less ones, and opens into their questions', async () => {
+test('question-only lists only games with questions and opens into an anchored question', async () => {
   const user = userEvent.setup();
   writeSiteMode('uncertain');
   renderCatalog();
   await screen.findByText('丙遊戲');
-  expect(rowNames()).toEqual(['甲遊戲', '乙遊戲', '丙遊戲']);
+  expect(rowNames()).toEqual(['甲遊戲', '丙遊戲']);
   // Switching back leaves out the game that has only uncertain rules.
   act(() => writeSiteMode('wrong'));
   await waitFor(() => expect(rowNames()).toEqual(['甲遊戲', '乙遊戲']));
   act(() => writeSiteMode('uncertain'));
   await screen.findByText('丙遊戲');
   await user.click(screen.getByText('丙遊戲'));
-  expect(await screen.findByRole('link', { name: /平手怎麼算？/ })).toHaveAttribute('href', '/games/new-game');
+  expect(await screen.findByRole('link', { name: /平手怎麼算？/ })).toHaveAttribute('href', '/games/new-game#question-u1');
   expect(mocks.list).toHaveBeenCalledWith('g-new');
   expect(mocks.game).not.toHaveBeenCalled();
 });

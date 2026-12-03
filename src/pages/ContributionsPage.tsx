@@ -1,13 +1,14 @@
 import { usePageTitle } from '../hooks/usePageTitle';
 import { sitePageTitle } from '../lib/gameSeo';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useSession } from '../context/SessionContext';
 import type { ContributionGameSummary, ContributionRuleSummary, ContributionsPayload } from '../shared/types';
 import zhTWCopy from '../content/zh-TW.json';
 import { loginHref } from '../lib/loginNavigation';
 import { useSiteMode } from '../hooks/useSiteMode';
+import { ContributionKindNav } from '../components/ContributionKindNav';
 
 const editorApplicationCopy = zhTWCopy.author.editorApplication;
 
@@ -29,18 +30,22 @@ export const ContributionsPage = () => {
   usePageTitle(sitePageTitle('投稿狀態與權限'));
   const location = useLocation();
   const { user, loading, canEdit } = useSession();
-  const questions = useSiteMode().mode === 'uncertain';
+  const [params] = useSearchParams();
+  const { canSwitch } = useSiteMode();
+  const questions = canSwitch && params.get('kind') === 'question';
   const recordName = questions ? '問題' : '規則';
   const recordUnit = questions ? '題' : '條';
-  const [data, setData] = useState<ContributionsPayload>();
+  const [result, setResult] = useState<{ userId: string; questions: boolean; data: ContributionsPayload }>();
+  const data = result?.userId === user?.id && result?.questions === questions ? result?.data : undefined;
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!user || canEdit) { setData(undefined); return; }
+    if (!user || canEdit) { setResult(undefined); return; }
     let active = true;
     setError('');
-    setData(undefined);
-    void (questions ? api.contributions('question') : api.contributions()).then((payload) => { if (active) setData(payload); }).catch(() => {
+    void (questions ? api.contributions('question') : api.contributions()).then((payload) => {
+      if (active) setResult({ userId: user.id, questions, data: payload });
+    }).catch(() => {
       if (active) setError('暫時無法讀取投稿狀態，請稍後再試。');
     });
     return () => { active = false; };
@@ -64,6 +69,7 @@ export const ContributionsPage = () => {
     <header>
       <p className="eyebrow">投稿說明</p>
       <h1>投稿狀態與權限</h1>
+      {canSwitch && <ContributionKindNav kind={questions ? 'question' : 'rule'} label="投稿類型" />}
       <p>{questions ? '一般登入帳號可投稿不確定的規則，經 Editor 或 Admin 審核後，其他登入會員即可查看並投票。'
         : '一般登入帳號可使用完整填寫介面投稿；投稿會公開顯示，並由 Editor 或 Admin 審核。'}</p>
     </header>

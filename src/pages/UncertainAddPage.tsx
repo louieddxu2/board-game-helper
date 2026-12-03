@@ -196,7 +196,8 @@ const UncertainAddForm = ({ ownerId, trusted, enabled, requestedGame, requestedN
       showToast(trusted
         ? (response.gameCreated ? `已建立遊戲並記下 ${count} 題不確定的規則` : `已記下 ${count} 題不確定的規則`)
         : `已送出 ${count} 題不確定的規則，等待審核。`);
-      navigate(`/games/${encodeURIComponent(response.gameSlug)}`);
+      const first = response.uncertainRules[0]?.id;
+      navigate(`/games/${encodeURIComponent(response.gameSlug)}${first ? `#question-${encodeURIComponent(first)}` : ''}`);
     } catch (error) {
       if (accepted) { showToast('伺服器已收到紀錄，本機清理未完成。再試一次會使用原本的送出紀錄。', 'info'); return; }
       if (error instanceof ApiError && [400, 403, 404, 409].includes(error.status)) {
@@ -225,7 +226,7 @@ const UncertainAddForm = ({ ownerId, trusted, enabled, requestedGame, requestedN
 
   return <section className="add-page narrow-page uncertain-add-page" onFocus={keepRecordFieldVisible} onClick={keepRecordFieldVisible}>
     <header className="add-page-heading"><h1>記錄不確定的規則</h1>
-      {!trusted && <div className="add-page-actions"><Link className="text-action add-page-help-link" to="/contributions">投稿說明</Link></div>}
+      {!trusted && <div className="add-page-actions"><Link className="text-action add-page-help-link" to="/contributions?kind=question">投稿說明</Link></div>}
     </header>
     {!trusted && quota && <div className="add-page-quota" aria-label="投稿額度"><span>未審核問題 {quota.pendingRules} / {quota.ruleLimit}</span><span>未審核遊戲 {quota.pendingGames} / {quota.gameLimit}</span></div>}
     {quotaFailed && <div role="alert"><p>暫時無法讀取投稿額度。</p><button type="button" className="text-action" onClick={() => setQuotaAttempt(value => value + 1)}>重試</button></div>}

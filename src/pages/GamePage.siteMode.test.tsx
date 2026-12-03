@@ -16,6 +16,7 @@ vi.mock('../lib/api', () => ({
   supersedeGameRefreshes: vi.fn(),
   api: {
     game: vi.fn(async () => ({ game })),
+    gameOverview: vi.fn(async () => ({ game: { ...game, rules: [] } })),
     tags: vi.fn(async () => ({ tags: [] })),
     favoriteStatus: vi.fn(async () => ({ favorite: false, favoriteCount: 0 })),
     markFavoriteSeen: vi.fn(async () => ({ ok: true })),
@@ -32,7 +33,7 @@ const game = {
   id: 'game-1', slug: 'test-game', displayName: '測試遊戲', aliases: [], ruleCount: 1, updatedAt: 1, reviewStatus: 'not_required' as const,
   rules: [{ id: 'rule-1', gameId: 'game-1', statement: '正確規則', commonMistake: '玩錯情況', status: 'published' as const, tags: [], sourceLinks: [] }],
 };
-const renderGamePage = () => render(<MemoryRouter initialEntries={['/games/test-game']}>
+const renderGamePage = (hash = '') => render(<MemoryRouter initialEntries={[`/games/test-game${hash}`]}>
   <Routes><Route path="/games/:identifier" element={<GamePage />} /></Routes>
 </MemoryRouter>);
 
@@ -49,9 +50,20 @@ test('the uncertain mode swaps the game page from its rules to its uncertain rul
   expect(await screen.findByText('平手怎麼算？')).toBeInTheDocument();
   expect(screen.queryByText('正確規則')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '＋記錄' })).toHaveAttribute('href', '/add?game=test-game');
+  act(() => writeSiteMode('all'));
+  expect(await screen.findByText('正確規則')).toBeInTheDocument();
+  expect(screen.getByText('平手怎麼算？')).toBeInTheDocument();
   act(() => writeSiteMode('wrong'));
   expect(await screen.findByText('正確規則')).toBeInTheDocument();
   expect(screen.queryByText('平手怎麼算？')).not.toBeInTheDocument();
+});
+
+test('a question anchor only changes this visit when the saved preference is rule-only', async () => {
+  writeSiteMode('wrong');
+  renderGamePage('#question-u1');
+  expect(await screen.findByText('平手怎麼算？')).toBeInTheDocument();
+  expect(screen.queryByText('正確規則')).not.toBeInTheDocument();
+  expect(localStorage.getItem('site_mode')).toBe('wrong');
 });
 
 test('a non-admin sees the rules and never loads uncertain rules', async () => {

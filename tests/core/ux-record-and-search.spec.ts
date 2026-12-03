@@ -74,8 +74,7 @@ for (const mobile of [true, false]) {
     test('recovers the unfinished question and saves both questions while skipping an unused row', { tag: '@ui' }, async ({ page }) => {
       expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
       const game = await createGame(page, '不確定練習', [{ statement: '開始時每人抽一張。' }]);
-      await page.addInitScript(() => localStorage.setItem('site_mode', 'uncertain'));
-      const recordUrl = `/add?game=${encodeURIComponent(game.gameSlug)}`;
+      const recordUrl = `/add?kind=question&game=${encodeURIComponent(game.gameSlug)}`;
       await page.goto(recordUrl);
       await expect(page.getByRole('heading', { name: '記錄不確定的規則' })).toBeVisible();
       await expect(page.getByLabel('遊戲名稱', { exact: true })).toHaveValue(game.displayName);
@@ -96,7 +95,7 @@ for (const mobile of [true, false]) {
         if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/uncertain-rules') saves.push(request.postDataJSON());
       });
       await activate(page.getByRole('button', { name: '儲存 1 題' }));
-      await expect(page).toHaveURL(/\/add\?game=/u);
+      await expect(page).toHaveURL(/\/add\?kind=question&game=/u);
       await expect(page.getByRole('alert')).toHaveText('第 2 題還沒填問題');
       await expect(tableRuling).toHaveValue('同分就平分獎勵');
       await expect(question).toBeFocused();
@@ -112,7 +111,7 @@ for (const mobile of [true, false]) {
         expect.objectContaining({ question: '同分怎麼算？', tableRuling: '同分就平分獎勵' }),
       ]);
       expect(saves).toHaveLength(1);
-      await expect(page).toHaveURL(`/games/${encodeURIComponent(game.gameSlug)}`);
+      await expect(page).toHaveURL(/\/games\/[^/]+#question-/u);
       await expect(page.getByText('我傾向這樣玩：同分就平分獎勵')).toBeVisible();
 
       const savedQuestion = page.locator('.uncertain-rule-item').filter({ hasText: '同分怎麼算？' });

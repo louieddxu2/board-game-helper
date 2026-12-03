@@ -28,7 +28,7 @@ export const isPublicReadRequest = (method: string, requestUrl: string): boolean
   const isPublicGameDetail = /^\/api\/games\/[^/]+$/.test(path)
     && url.searchParams.get('includePrivate') !== '1';
   return ['/api/health', '/api/home', '/api/tags', '/api/tags/changes', '/api/game-catalog', '/api/game-catalog/changes', '/api/attributes/vote-subjects', '/api/attributes/activities', '/api/attributes/table', '/api/attributes/table/changes'].includes(path)
-    || isPublicGameDetail;
+    || isPublicGameDetail || /^\/api\/games\/[^/]+\/overview$/.test(path);
 };
 
 export const googleAudiences = (env: Pick<Env, 'GOOGLE_CLIENT_ID' | 'GOOGLE_CLIENT_IDS'>): string[] => Array.from(new Set([

@@ -20,14 +20,16 @@ const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}>
 beforeEach(() => { writeSiteMode('wrong'); session.isAdmin = true; });
 afterEach(() => { cleanup(); writeSiteMode('wrong'); });
 
-test('an admin switches the whole site between wrong and uncertain rules, remembered on this device', async () => {
+test('an admin can select all three views without changing the site name', async () => {
   const user = userEvent.setup();
   renderAt('/');
-  await user.click(screen.getByRole('button', { name: '切換到不確定的桌遊規則' }));
-  expect(screen.getByRole('link', { name: '不確定的桌遊規則首頁' })).toHaveTextContent('?不確定的桌遊規則');
-  expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('uncertain');
-  await user.click(screen.getByRole('button', { name: '切換到玩錯的桌遊規則' }));
+  const view = screen.getByRole('combobox', { name: '顯示內容' });
+  await user.selectOptions(view, 'uncertain');
   expect(screen.getByRole('link', { name: '玩錯的桌遊規則首頁' })).toBeInTheDocument();
+  expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('uncertain');
+  await user.selectOptions(view, 'all');
+  expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('all');
+  await user.selectOptions(view, 'wrong');
   expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('wrong');
 });
 
@@ -36,10 +38,10 @@ test('everyone else always sees the wrong-rules site and no switch', () => {
   writeSiteMode('uncertain');
   renderAt('/');
   expect(screen.getByRole('link', { name: '玩錯的桌遊規則首頁' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /切換到/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: '顯示內容' })).not.toBeInTheDocument();
 });
 
-test('記錄 keeps its link in both modes; the add page itself follows the mode', () => {
+test('記錄 keeps its link regardless of the browsing preference', () => {
   writeSiteMode('uncertain');
   renderAt('/games/seize-the-bean');
   expect(within(document.querySelector('.mobile-nav') as HTMLElement).getByRole('link', { name: /記錄/ })).toHaveAttribute('href', '/add?game=seize-the-bean');

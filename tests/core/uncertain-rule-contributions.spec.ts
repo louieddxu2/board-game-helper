@@ -10,7 +10,7 @@ test('ordinary members have no question entry or discovery requests when the fea
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/uncertain-rules')) discovery.push(request.url()); });
   await page.goto('/');
   await expect(page.getByRole('link', { name: '帳號', exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: '切換到不確定的桌遊規則' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: '顯示內容' })).toHaveCount(0);
   expect(discovery).toHaveLength(0);
   expect((await page.request.get('/api/uncertain-rules/catalog')).status()).toBe(403);
   expect((await page.request.post('/api/uncertain-rules', { data: {} })).status()).toBe(403);
@@ -27,7 +27,7 @@ test('an ordinary member has separate six-record allowances and can retry and su
       newGame: { displayName: gameName }, idempotencyKey: crypto.randomUUID(), rules: [{ statement: '起始規則。' }],
     } });
     expect(setup.status()).toBe(201);
-    const { gameId, gameSlug } = await setup.json() as { gameId: string; gameSlug: string };
+    const { gameId, gameSlug, ruleIds: [startingRule] } = await setup.json() as { gameId: string; gameSlug: string; ruleIds: string[] };
     await page.context().addCookies([{ name: 'wbr_session', value: 'core-poll-member-session', url: baseURL! }]);
     const ordinary = await page.request.post('/api/submissions', { data: {
       gameId, idempotencyKey: crypto.randomUUID(),
@@ -42,14 +42,20 @@ test('an ordinary member has separate six-record allowances and can retry and su
     const questionListPath = `/api/games/${gameId}/uncertain-rules`;
     await page.goto(`/add?game=${gameSlug}`);
     await expect(page.getByText('未審核規則 6 / 6')).toBeVisible();
-    await page.getByRole('button', { name: '切換到不確定的桌遊規則' }).click();
+    const kinds = page.getByRole('navigation', { name: '記錄類型' });
+    const display = page.getByRole('combobox', { name: '顯示內容' });
+    await display.selectOption('uncertain');
+    await expect(page.getByText('未審核規則 6 / 6')).toBeVisible();
+    await kinds.getByRole('link', { name: '不確定的規則' }).click();
     await expect(page.getByText('未審核問題 0 / 6')).toBeVisible();
     const question = page.getByRole('textbox', { name: /不確定的問題/ });
     await question.click();
     await page.keyboard.insertText('同分時怎麼算？');
-    await page.getByRole('button', { name: '切換到玩錯的桌遊規則' }).click();
+    await kinds.getByRole('link', { name: '玩錯的規則' }).click();
     await expect(page.getByText('未審核規則 6 / 6')).toBeVisible();
-    await page.getByRole('button', { name: '切換到不確定的桌遊規則' }).click();
+    await kinds.getByRole('link', { name: '不確定的規則' }).click();
+    await expect(question).toHaveValue('同分時怎麼算？');
+    await display.selectOption('wrong');
     await expect(question).toHaveValue('同分時怎麼算？');
 
     let originalKey = '';
@@ -74,14 +80,17 @@ test('an ordinary member has separate six-record allowances and can retry and su
     expect(result.request().postDataJSON().idempotencyKey).toBe(originalKey);
     const { uncertainRules: [saved] } = await result.json() as { uncertainRules: UncertainRule[] };
     expect(saved.reviewStatus).toBe('pending');
-    await expect(page).toHaveURL(gamePath);
+    await expect(page).toHaveURL(`${gamePath}#question-${saved.id}`);
     await expect(page.getByText('同分時怎麼算？')).toBeVisible();
+    await expect(display).toHaveValue('uncertain');
+    expect(await page.evaluate(() => localStorage.getItem('site_mode'))).toBe('wrong');
+    await expect(page.getByText('起始規則。')).toHaveCount(0);
 
     const add = (count: number) => page.request.post(questionPath, { data: {
       gameId, idempotencyKey: crypto.randomUUID(),
       rules: Array.from({ length: count }, (_, index) => ({ question: `後續問題 ${index + 1}` })),
     } });
-    await page.goto(`/add?game=${gameSlug}`);
+    await page.goto(`/add?kind=question&game=${gameSlug}`);
     await expect(page.getByText('未審核問題 1 / 6')).toBeVisible();
     await question.click();
     await page.keyboard.insertText('等待名額的問題');
@@ -101,16 +110,31 @@ test('an ordinary member has separate six-record allowances and can retry and su
 
     const editorPage = await editor.newPage();
     await editorPage.goto('/catalog?pending=1');
-    await editorPage.getByRole('button', { name: '切換到不確定的桌遊規則' }).click();
     await expect(editorPage.getByText(gameName)).toBeVisible();
     expect((await page.request.get(questionListPath)).ok()).toBe(true);
-    await editorPage.goto(gamePath);
+    await editorPage.goto(`${gamePath}#question-${saved.id}`);
     const row = editorPage.locator(`#question-${saved.id}`);
     await row.getByRole('button', { name: '通過審核' }).click();
     await expect(row.getByRole('button', { name: '通過審核' })).toHaveCount(0);
     expect((await add(1)).status()).toBe(201);
     const formal = await page.request.get('/api/account/contributions');
     expect(await formal.json()).toMatchObject({ quota: { pendingRules: 6, remainingRules: 0 } });
+
+    await display.selectOption('all');
+    await page.goto(gamePath);
+    await expect(page.getByText('起始規則。')).toBeVisible();
+    await expect(page.getByText('同分時怎麼算？')).toBeVisible();
+    await page.goto('/contributions?kind=question');
+    await expect(page.getByText('未審核問題 6 / 6')).toBeVisible();
+    await display.selectOption('uncertain');
+    const contributionKinds = page.getByRole('navigation', { name: '投稿類型' });
+    await contributionKinds.getByRole('link', { name: '玩錯的規則' }).click();
+    await expect(page.getByText('未審核規則 6 / 6')).toBeVisible();
+    await page.goto(`${gamePath}#rule-${startingRule}`);
+    await expect(page.getByText('起始規則。').first()).toBeVisible();
+    await expect(page.getByText('同分時怎麼算？')).toHaveCount(0);
+    await expect(display).toHaveValue('wrong');
+    expect(await page.evaluate(() => localStorage.getItem('site_mode'))).toBe('uncertain');
   } finally {
     await editor.close();
   }
@@ -145,12 +169,29 @@ test('withdrawing an empty new game releases its slot and approval exposes the r
     expect(approval.status()).toBe(200);
     expect(await (await page.request.get(`/api/games/${gameSlug}`)).json()).toMatchObject({ game: { reviewStatus: 'reviewed' } });
     await page.goto('/catalog');
-    await page.getByRole('button', { name: '切換到不確定的桌遊規則' }).click();
+    const display = page.getByRole('combobox', { name: '顯示內容' });
+    await display.selectOption('uncertain');
     await expect(page.getByText(name, { exact: true })).toBeVisible();
+    const homeRuleReads: string[] = [];
+    page.on('request', request => {
+      if (['/api/home', '/api/account/home'].includes(new URL(request.url()).pathname)) homeRuleReads.push(request.url());
+    });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: '近期新增的不確定規則' })).toBeVisible();
+    await page.getByRole('combobox', { name: '搜尋遊戲名稱' }).fill(name);
+    await expect(page.getByRole('option', { name, exact: true })).toBeVisible();
+    await page.getByRole('combobox', { name: '搜尋遊戲名稱' }).press('Escape');
+    const gameApiPath = `/api/games/${encodeURIComponent(gameSlug)}`;
+    const detail = page.waitForRequest(request => new URL(request.url()).pathname === `${gameApiPath}/overview`, { timeout: 10_000 });
+    const ruleReads: string[] = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === gameApiPath) ruleReads.push(request.url());
+    });
     await page.getByRole('link', { name: new RegExp(name) }).click();
+    await detail;
     await expect(page.getByText('何時補牌？')).toBeVisible();
+    expect(ruleReads).toHaveLength(0);
+    expect(homeRuleReads).toHaveLength(0);
   } finally {
     await editor.close();
   }

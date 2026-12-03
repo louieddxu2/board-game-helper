@@ -7,6 +7,7 @@
 .catalog-table.has-uncertain .catalog-col-game { width: 36%; }
 .catalog-table.has-uncertain .catalog-col-english { width: 28%; }
 .catalog-game-uncertain small { color: #a52f23; }
+.catalog-content-heading { margin: 8px 12px 2px; font-size: 14px; }
 .catalog-sort { display: none; }
 
 @media (max-width: 800px) {
@@ -17,5 +18,7 @@
   .catalog-table.has-uncertain .catalog-game-uncertain { grid-column: 2; grid-row: 2; min-width: 0; color: var(--muted); font-size: 12px; text-align: right; }
   .catalog-table.has-uncertain .catalog-game-uncertain::before { content: attr(data-mobile-label) '：'; }
   .catalog-table.has-uncertain .catalog-game-updated { grid-row: 3; }
+  .catalog-table.questions-only .catalog-game-uncertain { grid-row: 1; }
+  .catalog-table.questions-only .catalog-game-updated { grid-row: 2; }
   .catalog-game-uncertain small { display: block; white-space: nowrap; }
 }

@@ -19,6 +19,7 @@ import { RecentGamesRail } from '../components/RecentGamesRail';
 import { readHomeMode, resolveHomeMode, writeHomeMode, type HomeMode } from '../lib/homeMode';
 import { useSiteMode } from '../hooks/useSiteMode';
 import { RecentUncertainQuestions } from './RecentUncertainQuestions';
+import type { SiteMode } from '../lib/siteMode';
 import type { HomePayload, HomeRecentGame, PersonalHomePayload, RuleCard as RuleCardModel } from '../shared/types';
 
 // Lines of rule text a featured card shows; the rail window is sized to hold exactly that.
@@ -34,7 +35,7 @@ const railStep = (rail: HTMLElement) => {
   return width > 0 ? width + parseFloat(getComputedStyle(rail).columnGap || '0') : 0;
 };
 
-const ExploreHome = ({ onShowPersonal, showQuestions }: { onShowPersonal?: () => void; showQuestions: boolean }) => {
+const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => void; browseMode: SiteMode }) => {
   const navigate = useNavigate();
   const { user, canEdit } = useSession();
   const toastState = useContext(ToastContext);
@@ -325,7 +326,7 @@ const ExploreHome = ({ onShowPersonal, showQuestions }: { onShowPersonal?: () =>
       <PwaInstallButton />
       <div className="hero-inner"><div className="hero-main">
         <div className="hero-search" id="home-search">
-          <GameSearch value={query} onChange={setQuery} onSelect={(game) => navigate(`/games/${game.slug}`)} allowCreate onCreate={user ? (name) => { navigate(`/add?name=${encodeURIComponent(name)}`); } : undefined} />
+          <GameSearch value={query} onChange={setQuery} browseMode={browseMode} onSelect={(game) => navigate(`/games/${game.slug}`)} allowCreate onCreate={user ? (name) => { navigate(`/add?name=${encodeURIComponent(name)}`); } : undefined} />
         </div>
         {recentGames.length > 0 && <div className="hero-recents"><span>最近：</span><RecentGamesRail games={recentGames} className="hero-recents-list" /></div>}
       </div>
@@ -407,7 +408,7 @@ const ExploreHome = ({ onShowPersonal, showQuestions }: { onShowPersonal?: () =>
       </div>
     </section>}
     <AdSlot placement="home-after-game-exploration" />
-    {showQuestions ? <RecentUncertainQuestions /> : resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
+    {resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
       <div className="section-heading"><div><h2>近期新增的規則</h2></div></div>
       <ul className="home-recent-list">{resolvedRecentCards.map((rule) => {
         const added = home?.recentGames?.find((game) => game.ruleId === rule.id);
@@ -420,10 +421,11 @@ const ExploreHome = ({ onShowPersonal, showQuestions }: { onShowPersonal?: () =>
         </Link></li>;
       })}</ul>
     </section>}
+    {browseMode === 'all' && <RecentUncertainQuestions />}
   </>;
 };
 
-const PersonalHome = ({ data, onShowExplore, showQuestions }: { data?: PersonalHomePayload; onShowExplore(): void; showQuestions: boolean }) => {
+const PersonalHome = ({ data, onShowExplore, browseMode }: { data?: PersonalHomePayload; onShowExplore(): void; browseMode: SiteMode }) => {
   const navigate = useNavigate();
   const { user } = useSession();
   const [query, setQuery] = useState('');
@@ -444,7 +446,7 @@ const PersonalHome = ({ data, onShowExplore, showQuestions }: { data?: PersonalH
       <PwaInstallButton />
       <div className="personal-home-search">
       <div className="personal-home-search-row">
-        <GameSearch value={query} onChange={setQuery} allowCreate={Boolean(user)}
+        <GameSearch value={query} onChange={setQuery} browseMode={browseMode} allowCreate={Boolean(user)}
           onCreate={user ? (name) => { navigate(`/add?name=${encodeURIComponent(name)}`); } : undefined}
           onSelect={(game) => navigate(`/games/${game.slug}`)} />
         <button type="button" className="home-mode-button personal-explore-btn" onClick={onShowExplore}>探索</button>
@@ -470,23 +472,40 @@ const PersonalHome = ({ data, onShowExplore, showQuestions }: { data?: PersonalH
 
     <AdSlot placement="personal-home-after-favorites" />
 
-    {showQuestions ? <div className="personal-home-content"><RecentUncertainQuestions /></div> : recentUpdates.length > 0 && <div className="personal-home-content"><section className="personal-home-section" aria-labelledby="recent-updates-heading">
+    {recentUpdates.length > 0 && <div className="personal-home-content"><section className="personal-home-section" aria-labelledby="recent-updates-heading">
       <div className="personal-home-heading"><h2 id="recent-updates-heading">近期新增與修改</h2><span>規則動態</span></div>
       <div className="personal-home-grid">{recentUpdates.map((game) => <PersonalHomeCard key={game.id} game={game} />)}</div>
     </section></div>}
+    {browseMode === 'all' && <div className="personal-home-content"><RecentUncertainQuestions /></div>}
   </div>;
 };
 
+const QuestionHome = () => {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  return <>
+    <section className="hero"><div className="hero-bg" aria-hidden="true" />
+      <div className="hero-inner"><div className="hero-main"><div className="hero-search" id="home-search">
+        <GameSearch value={query} onChange={setQuery} browseMode="uncertain" allowCreate
+          createLabel={name => `＋ 記錄「${name}」`}
+          onCreate={name => navigate(`/add?name=${encodeURIComponent(name)}`)}
+          onSelect={game => navigate(`/games/${encodeURIComponent(game.slug)}`)} />
+      </div></div></div>
+    </section>
+    <RecentUncertainQuestions />
+  </>;
+};
+
 export const HomePage = () => {
-  const { user, loading, uncertainSubmissions } = useSession();
-  const siteMode = useSiteMode().mode;
-  const showQuestions = Boolean(uncertainSubmissions && siteMode === 'uncertain');
+  const { user, loading } = useSession();
+  const { mode: siteMode, showRules, waitingForQuestions } = useSiteMode();
   const outletContext = useOutletContext<{ setHeaderAction?: (action: React.ReactNode) => void }>();
   const setHeaderAction = outletContext?.setHeaderAction;
   const [personalHome, setPersonalHome] = useState<PersonalHomePayload>();
   const [mode, setMode] = useState<HomeMode>('explore');
 
   useEffect(() => {
+    if (loading || !showRules) return;
     if (!user) {
       setPersonalHome(undefined);
       setMode('explore');
@@ -505,7 +524,7 @@ export const HomePage = () => {
       }
     });
     return () => { active = false; };
-  }, [user]);
+  }, [user, loading, showRules]);
 
   const selectMode = (nextMode: HomeMode) => {
     writeHomeMode(nextMode);
@@ -513,7 +532,7 @@ export const HomePage = () => {
   };
 
   useEffect(() => {
-    if (!setHeaderAction) return;
+    if (!setHeaderAction || !showRules) return;
     if (user && mode === 'personal') {
       setHeaderAction(
         <button type="button" className="home-mode-button header-mode-button" onClick={() => selectMode('explore')}>
@@ -530,10 +549,12 @@ export const HomePage = () => {
       setHeaderAction(null);
     }
     return () => { setHeaderAction(null); };
-  }, [user, mode, setHeaderAction]);
+  }, [user, mode, setHeaderAction, showRules]);
 
+  if (waitingForQuestions) return <section className="content-section" aria-busy="true"><p className="muted">讀取中…</p></section>;
+  if (!showRules) return <QuestionHome />;
   if (!loading && user && mode === 'personal') {
-    return <PersonalHome data={personalHome} onShowExplore={() => selectMode('explore')} showQuestions={showQuestions} />;
+    return <PersonalHome data={personalHome} onShowExplore={() => selectMode('explore')} browseMode={siteMode} />;
   }
-  return <ExploreHome onShowPersonal={user ? () => selectMode('personal') : undefined} showQuestions={showQuestions} />;
+  return <ExploreHome onShowPersonal={user ? () => selectMode('personal') : undefined} browseMode={siteMode} />;
 };
