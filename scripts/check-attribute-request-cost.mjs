@@ -3,13 +3,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from '../node_modules/wrangler/node_modules/miniflare/dist/src/index.js';
 import { adjacentCostVariant } from './ranking-research/cost-variant.mjs';
+import { runScratch } from './run-scratch.mjs';
 
 const cases = [
   { id: 'pair-guest', pair: true, budget: [68, 19] },
@@ -35,8 +36,7 @@ const selected = args.filter((arg) => !arg.startsWith('--baseline=') && arg !== 
 assert(selected.every((id) => cases.some((c) => c.id === id)), 'Unknown scenario');
 const scenarios = cases.filter((c) => !selected.length || selected.includes(c.id));
 const variants = baseline ? ['baseline', 'optimized'] : compareRankingModel ? ['adjacent', 'optimized'] : ['optimized'];
-mkdirSync('.wrangler', { recursive: true });
-const scratch = mkdtempSync(resolve('.wrangler/attribute-request-cost-'));
+const scratch = runScratch('attribute-request-cost');
 const absolute = (path) => resolve(path).replaceAll('\\', '/');
 const entry = join(scratch, 'entry.ts');
 writeFileSync(entry, `export { app } from '${absolute('worker/index.ts')}';

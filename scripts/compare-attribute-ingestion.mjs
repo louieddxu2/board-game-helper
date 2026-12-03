@@ -2,12 +2,13 @@
 // node scripts/compare-attribute-ingestion.mjs <baseline-sha> [scenario ...]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { DatabaseSync } from 'node:sqlite';
 import { Miniflare, convertV4MiniflareOptions } from '../node_modules/wrangler/node_modules/miniflare/dist/src/index.js';
+import { runScratch } from './run-scratch.mjs';
 
 const [baseline, ...selected] = process.argv.slice(2);
 assert(/^[a-f0-9]{7,40}$/.test(baseline ?? ''), 'Provide the deployed commit SHA');
@@ -24,8 +25,7 @@ const cases = [
 assert(selected.every((id) => cases.some((c) => c.id === id)), 'Unknown scenario');
 const scenarios = cases.filter((c) => !selected.length || selected.includes(c.id));
 const root = process.cwd();
-mkdirSync('.wrangler', { recursive: true });
-const scratch = mkdtempSync(resolve('.wrangler/attribute-baseline-comparison-'));
+const scratch = runScratch('attribute-baseline-comparison');
 const entry = join(scratch, 'entry.ts');
 const absolute = (path) => resolve(path).replaceAll('\\', '/');
 const entryExports = [

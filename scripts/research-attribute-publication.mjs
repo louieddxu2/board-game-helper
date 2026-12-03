@@ -2,12 +2,13 @@
 // node scripts/research-attribute-publication.mjs [scenario ...]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from '../node_modules/wrangler/node_modules/miniflare/dist/src/index.js';
+import { runScratch } from './run-scratch.mjs';
 
 const cases = [
   { id: 'pair-serial', pair: true },
@@ -20,8 +21,7 @@ const cases = [
 const selected = process.argv.slice(2);
 assert(selected.every((id) => cases.some((c) => c.id === id)), 'Unknown scenario');
 const scenarios = cases.filter((c) => !selected.length || selected.includes(c.id));
-mkdirSync('.wrangler', { recursive: true });
-const scratch = mkdtempSync(resolve('.wrangler/attribute-publication-research-'));
+const scratch = runScratch('attribute-publication-research');
 const absolute = (path) => resolve(path).replaceAll('\\', '/');
 const entry = join(scratch, 'entry.ts');
 writeFileSync(entry, [

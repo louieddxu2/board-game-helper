@@ -1,7 +1,7 @@
 // Local real D1, real receipt/scoring/catalog code. No remote access.
 // Run: node --import tsx scripts/benchmark-attribute-ingestion.ts
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Miniflare, convertV4MiniflareOptions } from '../node_modules/wrangler/node_modules/miniflare/dist/src/index.js';
@@ -14,9 +14,10 @@ import { applyAttributeRanking } from '../worker/data/attributeRankingUpdate';
 import { rankedAttributeSubjects } from '../worker/data/attributeRankedSubjects';
 import type { StoredAttributeRankingBallot } from '../src/shared/attributeRankingBallot';
 import type { D1Database, D1PreparedStatement } from '../worker/env';
+import { runScratch } from './run-scratch.mjs';
 
 const root = resolve('.wrangler'); mkdirSync(root, { recursive: true });
-const scratch = mkdtempSync(join(root, 'attribute-ingestion-benchmark-'));
+const scratch = runScratch('attribute-ingestion-benchmark');
 const names = ['SERIAL', 'CONCURRENT', 'HISTORY'] as const;
 const runtime = () => new Miniflare({
   ...convertV4MiniflareOptions({ name: 'ingestion', modules: true, script: 'export default {}',
