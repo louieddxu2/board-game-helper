@@ -169,7 +169,8 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       setRulesError(!featuredComplete || !recentComplete);
       if (featuredComplete) setResolvedCards(featuredRules);
       if (recentComplete) setResolvedRecentCards(recentRules);
-      await Promise.all([...featuredRules, ...recentRules].map((rule) => localDb.cacheRuleEntity(rule).catch(() => undefined)));
+      // api.rule already caches what it reads from the server. These rules may come from the last
+      // rendered snapshot, so writing them back would overwrite newer rule states, such as a review.
       if (featuredComplete && recentComplete) await localDb.cacheHomeView({ ...home, featuredRules, recentRules }).catch(() => undefined);
     }).catch(() => { if (active) setRulesError(true); }).finally(() => { if (active) setResolvingHome(false); });
     return () => { active = false; };
@@ -188,7 +189,6 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       const rules = await hydrateRuleTags(loaded.filter((rule): rule is NonNullable<typeof rule> => Boolean(rule)));
       if (!active) return;
       setResolvedMoreCards(rules);
-      await Promise.all(rules.map((rule) => localDb.cacheRuleEntity(rule).catch(() => undefined)));
     }).catch(() => undefined);
     return () => { active = false; };
   }, [home]);

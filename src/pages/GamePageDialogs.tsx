@@ -198,8 +198,9 @@ export const RuleEditor = ({ game, rule, onClose, onSaved }: { game: GameDetail;
     setSaving(true);
     try {
       const result = await api.reviewRule(rule.id);
-      // Store the reviewed state before reloading, so the cached copy shown first is already current.
-      await localDb.cacheRuleEntity({ ...rule, reviewStatus: result.reviewStatus, reviewedByNickname: result.reviewedByNickname, reviewedAt: result.reviewedAt }).catch(() => undefined);
+      // Store the reviewed state before reloading, in the rule cache and in the home page's last
+      // rendered snapshot, so neither copy shown first is still pending.
+      await localDb.updateCachedRuleEntity({ ...rule, gameName: game.displayName, gameSlug: game.slug, reviewStatus: result.reviewStatus, reviewedByNickname: result.reviewedByNickname, reviewedAt: result.reviewedAt }).catch(() => undefined);
       if (result.gameReviewed) {
         await localDb.markCachedGameReviewed(game.id, { reviewedByNickname: result.reviewedByNickname, reviewedAt: result.reviewedAt }).catch(() => undefined);
       }

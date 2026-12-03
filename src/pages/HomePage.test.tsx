@@ -109,6 +109,21 @@ test('keeps successfully loaded rules readable when writing the local cache fail
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+test('never writes rules from the last rendered snapshot back into the shared rule cache', async () => {
+  // A snapshot rule saved before a review is still pending; writing it back would make the game page
+  // read the stale pending state too, until that rule was opened and fetched again.
+  const pending = { ...recoveredRule, reviewStatus: 'pending' };
+  mocks.getLatestHomeView.mockResolvedValue({ data: { ...emptyHome, featuredRules: [pending] } });
+  const featured = [{ gameName: recoveredRule.gameName, gameSlug: recoveredRule.gameSlug, ruleId: recoveredRule.id }];
+  mocks.home.mockResolvedValue({ ...emptyHome, generatedAt: 2, featured });
+  mocks.rule.mockResolvedValue({ rule: { ...recoveredRule, reviewStatus: 'reviewed' } });
+  render(<MemoryRouter><HomePage /></MemoryRouter>);
+  await waitFor(() => expect(mocks.cacheHomeView).toHaveBeenCalledWith(expect.objectContaining({
+    featuredRules: [expect.objectContaining({ id: recoveredRule.id, reviewStatus: 'reviewed' })],
+  })));
+  expect(mocks.cacheRuleEntity).not.toHaveBeenCalled();
+});
+
 test('names each featured game with its English name or a Chinese alias beside the title', async () => {
   Element.prototype.scrollTo = vi.fn();
   const rules: Record<string, object> = {
