@@ -6,10 +6,15 @@ export type SiteMode = 'wrong' | 'uncertain' | 'all';
 export const SITE_MODE_STORAGE_KEY = 'site_mode';
 const SITE_MODE_EVENT = 'site-mode-change';
 
+export const SITE_TITLES = {
+  wrong: '玩錯的桌遊規則',
+  uncertain: '不確定的桌遊規則',
+};
+
 export const SITE_MODES: ReadonlyArray<{ value: SiteMode; label: string }> = [
   { value: 'all', label: '全部' },
-  { value: 'wrong', label: '只看規則' },
-  { value: 'uncertain', label: '只看問題' },
+  { value: 'wrong', label: SITE_TITLES.wrong },
+  { value: 'uncertain', label: SITE_TITLES.uncertain },
 ];
 
 export const parseSiteMode = (value: string | null): SiteMode => value === 'all' || value === 'uncertain' ? value : 'wrong';

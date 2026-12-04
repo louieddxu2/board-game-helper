@@ -3,10 +3,11 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { useSiteMode } from '../hooks/useSiteMode';
 import { localDb } from '../lib/localDb';
-import { gameContentMode, parseSiteMode, SITE_MODES } from '../lib/siteMode';
+import { gameContentMode, SITE_TITLES, type SiteMode } from '../lib/siteMode';
 import { SearchModal } from './SearchModal';
 import { HomeStats } from './HomeStats';
 import { ScrollToTop } from './ScrollToTop';
+import { SiteModeMenu } from './SiteModeMenu';
 import { WriteBudgetNotice } from './WriteBudgetNotice';
 
 const mockLabels: Record<string, string> = {
@@ -44,9 +45,8 @@ export const Layout = () => {
   const addRuleHref = currentGameIdentifier ? `/add?game=${encodeURIComponent(currentGameIdentifier)}` : '/add';
   const { mode, canSwitch, showRules, setMode } = useSiteMode();
   const displayedMode = gamePathMatch ? gameContentMode(mode, location.hash, canSwitch) : mode;
-  const siteName = displayedMode === 'uncertain' ? '不確定的桌遊規則' : '玩錯的桌遊規則';
-  const changeMode = (value: string) => {
-    const next = parseSiteMode(value);
+  const siteName = SITE_TITLES[displayedMode === 'all' ? 'wrong' : displayedMode];
+  const changeMode = (next: SiteMode) => {
     setMode(next);
     if ((next === 'wrong' && location.hash.startsWith('#question-')) || (next === 'uncertain' && location.hash.startsWith('#rule-'))) {
       navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: location.state });
@@ -97,9 +97,7 @@ export const Layout = () => {
           <span className="brand-mark">✓</span>
           <strong>{siteName}</strong>
         </NavLink>
-        {canSwitch && <select className="site-mode-switch" aria-label="顯示內容" value={displayedMode} onChange={event => changeMode(event.target.value)}>
-          {SITE_MODES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>}
+        {canSwitch && <SiteModeMenu mode={displayedMode} onSelect={changeMode} />}
       </div>
       {headerAction && <div className="site-header-action">{headerAction}</div>}
       <nav className="desktop-nav" aria-label="主要導覽">

@@ -7,7 +7,8 @@ test('the site title and header controls fit at narrow and wide widths', { tag: 
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
   const header = page.locator('.site-header');
-  const display = header.getByRole('combobox', { name: '顯示內容' });
+  const display = header.getByRole('button', { name: '顯示', exact: true });
+  const menu = header.getByRole('menu', { name: '顯示', exact: true });
   const homeAction = header.getByRole('button', { name: '我的收藏' });
   await expect(display).toBeVisible();
   await expect(homeAction).toBeVisible();
@@ -17,7 +18,15 @@ test('the site title and header controls fit at narrow and wide widths', { tag: 
     for (const mode of ['all', 'wrong', 'uncertain']) await test.step(`${mode} header at ${width}px`, async () => {
       const questions = mode === 'uncertain';
       const name = questions ? '不確定的桌遊規則' : '玩錯的桌遊規則';
-      await display.selectOption(mode);
+      await display.tap();
+      await expect(menu).toBeVisible();
+      const popup = (await menu.boundingBox())!;
+      const trigger = (await display.boundingBox())!;
+      expect(popup.x).toBeGreaterThanOrEqual(0);
+      expect(popup.x + popup.width).toBeLessThanOrEqual(width);
+      expect(popup.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+      await menu.getByRole('menuitemradio', { name: mode === 'all' ? '全部' : name, exact: true }).tap();
+      await expect(menu).toBeHidden();
       await expect(header.getByRole('link', { name: `${name}首頁` }).locator('strong')).toHaveText(name);
       const showHomeAction = !questions && width <= 800;
       if (showHomeAction) await expect(homeAction).toBeVisible();
@@ -56,4 +65,10 @@ test('the site title and header controls fit at narrow and wide widths', { tag: 
       expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
     });
   }
+
+  await display.press('Enter');
+  await expect(menu.getByRole('menuitemradio', { name: '不確定的桌遊規則', checked: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(menu).toBeHidden();
+  await expect(header.getByRole('button', { name: '搜尋' })).toBeFocused();
 });
