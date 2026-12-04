@@ -20,16 +20,18 @@ const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}>
 beforeEach(() => { writeSiteMode('wrong'); session.isAdmin = true; });
 afterEach(() => { cleanup(); writeSiteMode('wrong'); });
 
-test('an admin can select all three views without changing the site name', async () => {
+test('the header uses the question title only in the question-only view', async () => {
   const user = userEvent.setup();
   renderAt('/');
   const view = screen.getByRole('combobox', { name: '顯示內容' });
   await user.selectOptions(view, 'uncertain');
-  expect(screen.getByRole('link', { name: '玩錯的桌遊規則首頁' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '不確定的桌遊規則首頁' })).toHaveTextContent('不確定的桌遊規則');
   expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('uncertain');
   await user.selectOptions(view, 'all');
+  expect(screen.getByRole('link', { name: '玩錯的桌遊規則首頁' })).toHaveTextContent('玩錯的桌遊規則');
   expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('all');
   await user.selectOptions(view, 'wrong');
+  expect(screen.getByRole('link', { name: '玩錯的桌遊規則首頁' })).toBeInTheDocument();
   expect(localStorage.getItem(SITE_MODE_STORAGE_KEY)).toBe('wrong');
 });
 

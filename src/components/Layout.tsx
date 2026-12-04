@@ -44,6 +44,7 @@ export const Layout = () => {
   const addRuleHref = currentGameIdentifier ? `/add?game=${encodeURIComponent(currentGameIdentifier)}` : '/add';
   const { mode, canSwitch, showRules, setMode } = useSiteMode();
   const displayedMode = gamePathMatch ? gameContentMode(mode, location.hash, canSwitch) : mode;
+  const siteName = displayedMode === 'uncertain' ? '不確定的桌遊規則' : '玩錯的桌遊規則';
   const changeMode = (value: string) => {
     const next = parseSiteMode(value);
     setMode(next);
@@ -92,9 +93,9 @@ export const Layout = () => {
     <a className="skip-link" href="#main-content">跳至主要內容</a>
     <header className="site-header">
       <div className="brand-row">
-        <NavLink to="/" className="brand" aria-label="玩錯的桌遊規則首頁">
+        <NavLink to="/" className="brand" aria-label={`${siteName}首頁`}>
           <span className="brand-mark">✓</span>
-          <strong>玩錯的桌遊規則</strong>
+          <strong>{siteName}</strong>
         </NavLink>
         {canSwitch && <select className="site-mode-switch" aria-label="顯示內容" value={displayedMode} onChange={event => changeMode(event.target.value)}>
           {SITE_MODES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
