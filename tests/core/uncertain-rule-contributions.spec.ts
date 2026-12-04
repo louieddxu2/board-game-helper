@@ -33,15 +33,15 @@ test('the admin home can open recent private questions from both display modes',
   const { gameSlug, uncertainRules } = await record.json() as { gameSlug: string; uncertainRules: UncertainRule[] };
 
   await page.goto('/');
-  const recent = page.getByRole('link', { name: /補牌前需要棄牌嗎？/ });
+  const recent = page.getByRole('region', { name: '近期新增的不確定規則' }).getByRole('link', { name: /補牌前需要棄牌嗎？/ });
   await expect(recent).toHaveCount(0);
   await chooseDisplay(page, '全部');
   await expect(recent).toBeVisible();
   const added = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' });
-  await expect(recent.locator('time')).toHaveText(`${added.format(uncertainRules[1].createdAt)} 新增`);
+  await expect(recent.locator('time')).toHaveText(`${added.format(uncertainRules[1].createdAt)} 新增 2 題`);
   await chooseDisplay(page, '不確定的桌遊規則');
   await expect(recent).toHaveAttribute('href', `/games/${encodeURIComponent(gameSlug)}#question-${uncertainRules[1].id}`);
-  await expect(recent.locator('time')).toHaveText(`${added.format(uncertainRules[1].createdAt)} 新增`);
+  await expect(recent.locator('time')).toHaveText(`${added.format(uncertainRules[1].createdAt)} 新增 2 題`);
   await recent.click();
   await expect(page.getByText('起始玩家可以先拿獎勵嗎？')).toBeVisible();
   await expect(page.getByText('補牌前需要棄牌嗎？')).toBeVisible();
@@ -50,26 +50,48 @@ test('the admin home can open recent private questions from both display modes',
 test.describe('question-only home on a phone', () => {
   test.use({ viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true });
 
-  test('swipes to another game and remembers the visit on the home page', { tag: '@ui' }, async ({ page }) => {
+  test('keeps recently viewed questions above the recent additions and remembers a swipe visit', { tag: '@ui' }, async ({ page }) => {
     test.skip(enabled, 'Requires the default Worker with private admin questions');
     expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+    await page.addInitScript(() => localStorage.setItem('home_view_mode', 'explore'));
     const suffix = crypto.randomUUID().slice(0, 8);
-    const names = [`第一款 ${suffix}`, `第二款 ${suffix}`];
+    const names = [`第一款 ${suffix}`, `第二款 ${suffix}`, `尚未瀏覽 ${suffix}`];
     for (const name of names) {
-      expect((await page.request.post('/api/uncertain-rules', { data: {
+      const entry = await page.request.post('/api/uncertain-rules', { data: {
         newGame: { displayName: name }, rules: [{ question: `${name} 如何結算？` }],
+      } });
+      expect(entry.status()).toBe(201);
+      if (name === names[2]) continue;
+      const { gameId } = await entry.json() as { gameId: string };
+      expect((await page.request.post('/api/submissions', { data: {
+        gameId, idempotencyKey: crypto.randomUUID(), rules: [{ statement: `${name} 的已確認規則。` }],
       } })).status()).toBe(201);
+      expect((await page.request.post(`/api/games/${gameId}/view`, { data: {} })).ok()).toBe(true);
     }
 
     await page.goto('/');
+    const browsing = page.getByRole('region', { name: '近期常被查閱的遊戲' });
+    await expect(browsing.getByText(`${names[1]} 的已確認規則。`, { exact: true })).toBeVisible();
+    await expect(browsing.locator('.home-question-card')).toHaveCount(0);
+    await displayButton(page).tap();
+    await page.getByRole('menuitemradio', { name: '全部' }).tap();
+    await expect(browsing.getByRole('tablist')).toHaveCount(2);
+    await expect(browsing.getByText(`${names[1]} 的已確認規則。`, { exact: true })).toBeVisible();
+    await expect(browsing.getByText(`${names[1]} 如何結算？`, { exact: true })).toBeVisible();
+
     await displayButton(page).tap();
     await page.getByRole('menuitemradio', { name: '不確定的桌遊規則' }).tap();
-    const tabs = page.getByRole('tablist', { name: '近期新增的不確定規則' });
+    const tabs = browsing.getByRole('tablist', { name: '近期常被查閱的遊戲', exact: true });
     await expect(tabs.getByRole('tab', { name: names[1], exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(browsing.getByText(`${names[1]} 的已確認規則。`, { exact: true })).toHaveCount(0);
+    await expect(tabs.getByRole('tab', { name: names[2], exact: true })).toHaveCount(0);
+    const additions = page.getByRole('region', { name: '近期新增的不確定規則' });
+    await expect(additions.getByRole('link').first()).toContainText(names[2]);
+    expect((await browsing.boundingBox())!.y).toBeLessThan((await additions.boundingBox())!.y);
     const history = page.getByRole('navigation', { name: '最近看過的遊戲' });
     await expect(history).toHaveCount(0);
 
-    const rail = page.locator('.home-featured-rail');
+    const rail = browsing.locator('.home-featured-rail');
     const box = (await rail.boundingBox())!;
     const client = await page.context().newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) => client.send('Input.dispatchTouchEvent', {
@@ -82,7 +104,7 @@ test.describe('question-only home on a phone', () => {
     const card = rail.getByRole('link', { name: /第一款 .*如何結算/ });
     await expect(card).toBeInViewport({ ratio: 0.9 });
     await card.tap();
-    await expect(page.getByText(`${names[0]} 如何結算？`, { exact: true })).toBeVisible();
+    await expect(page.locator('.uncertain-rule-item').getByText(`${names[0]} 如何結算？`, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: '不確定的桌遊規則首頁' }).tap();
     await expect(history.getByRole('link', { name: names[0] })).toBeVisible();
   });
@@ -260,7 +282,7 @@ test('withdrawing an empty new game releases its slot and approval exposes the r
     page.on('request', request => {
       if (new URL(request.url()).pathname === gameApiPath) ruleReads.push(request.url());
     });
-    await page.getByRole('link', { name: /何時補牌？/ }).click();
+    await page.getByRole('region', { name: '近期新增的不確定規則' }).getByRole('link', { name: /何時補牌？/ }).click();
     await detail;
     await expect(page.getByText('何時補牌？')).toBeVisible();
     expect(ruleReads).toHaveLength(0);

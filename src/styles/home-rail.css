@@ -1,5 +1,6 @@
 /* The featured games on the home page: one snapped window per game at every width, like the phone. */
 .home-discover-section .section-heading { justify-content: center; text-align: center; }
+.home-rail-heading { margin: 16px 0 8px; color: var(--green); font-size: 15px; }
 .rule-grid.home-featured-rail { display: flex; align-items: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .rule-grid.home-featured-rail::-webkit-scrollbar { display: none; }
 /* Two games show side by side, three on wide screens, with the next one peeking in to show the row moves. */
@@ -79,8 +80,7 @@
   .home-rail-game-arrow { grid-area: 1 / 4; color: var(--green); font-size: 18px; line-height: 1; }
   .home-rail-game-name:hover .home-rail-game-title { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
   .home-rail-game-name:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
-  .home-question-card .home-recent-game { display: none; }
-  .home-question-card .home-recent-added { margin-inline-start: auto; }
+  .home-question-card .home-recent-heading { display: none; }
 }
 
 /* Arrows beside the rail on tablets and desktops; phones rely on the swipe and the tabs. */

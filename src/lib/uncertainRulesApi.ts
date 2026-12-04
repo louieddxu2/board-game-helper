@@ -1,5 +1,5 @@
 import type { GameSummary, UncertainGameSummary, UncertainRule } from '../shared/types';
-import type { RecentUncertainQuestion } from '../shared/contentTypes';
+import type { UncertainHomeQuestions } from '../shared/contentTypes';
 import type { SubmissionRequestOptions, UncertainRuleInput } from '../shared/submissionTypes';
 import { mutation, uncachedRead } from './api';
 import { localDb } from './localDb';
@@ -13,7 +13,8 @@ export const uncertainRulesApi = {
   summary: () => uncachedRead<{ games: UncertainGameSummary[] }>('/api/uncertain-rules/summary', 'uncertain counts are read only for authorized editors when the game list opens'),
   catalog: (after?: string) => uncachedRead<{ games: UncertainGameSummary[]; next?: string }>(
     `/api/uncertain-rules/catalog${after ? `?after=${encodeURIComponent(after)}` : ''}`, 'member question catalog is loaded one page at a time'),
-  recent: () => uncachedRead<{ questions: RecentUncertainQuestion[] }>('/api/uncertain-rules/recent', 'recent questions are requested in uncertain mode only'),
+  recent: (includeFeatured = false) => uncachedRead<UncertainHomeQuestions>(
+    `/api/uncertain-rules/recent${includeFeatured ? '?include=featured' : ''}`, 'home questions are requested when the display includes questions'),
   list: (gameId: string) => uncachedRead<{ uncertainRules: UncertainRule[] }>(path(gameId), 'uncertain rules are filtered by permission when the per-game list opens'),
   /** Records several questions for one game: an existing one by id, or a new one by name (the server reuses a game that already has that name). */
   create: async (target: GameTarget, rules: UncertainRuleInput[], idempotencyKey?: string, options?: SubmissionRequestOptions) => {

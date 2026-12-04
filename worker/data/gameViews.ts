@@ -4,6 +4,13 @@ import { sha256Hex } from '../utils';
 export const GAME_VIEW_COOKIE = 'wbr_view_day';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export const weeklyGameViews = `
+  SELECT game_id, SUM(view_count) AS view_count, MAX(last_view_at) AS last_view_at
+  FROM game_daily_view_counts INDEXED BY idx_game_daily_view_counts_date
+  WHERE view_date >= DATE('now', '-6 days')
+  GROUP BY game_id
+`;
+
 export const utcDate = (timestamp: number): string => new Date(timestamp).toISOString().slice(0, 10);
 
 export const dailyViewToken = (cookieValue: string | undefined, timestamp: number): { token: string; created: boolean } => {

@@ -218,10 +218,16 @@ test('review exposes only approved questions and keeps the original poll permiss
   const option = { id: crypto.randomUUID(), statement: '各拿一分' };
   expect(await (await other('')).json()).toEqual({ uncertainRules: [] });
   const recentPath = '/api/uncertain-rules/recent';
+  h.sqlite.prepare(`INSERT INTO game_daily_view_counts (game_id, view_date, view_count, last_view_at)
+    VALUES (?, DATE('now'), 1, ?)`)
+    .run(game.id, Date.now());
+  const featuredPath = `${recentPath}?include=featured`;
   expect(await (await admin.send(recentPath, 'GET')).json())
-    .toEqual({ questions: [expect.objectContaining({ question: '舊有私有問題', createdAt: expect.any(Number) })] });
-  expect(await (await other.send(recentPath, 'GET')).json()).toEqual({ questions: [] });
-  expect((await as({ id: 'ur-other', roles: [] }).send(recentPath, 'GET')).status).toBe(403);
+    .toEqual({ questions: [expect.objectContaining({ question: '舊有私有問題', createdAt: expect.any(Number), addedCount: 1 })] });
+  expect(await (await admin.send(featuredPath, 'GET')).json())
+    .toMatchObject({ featured: [{ question: '舊有私有問題' }] });
+  expect(await (await other.send(featuredPath, 'GET')).json()).toEqual({ questions: [], featured: [] });
+  expect((await as({ id: 'ur-other', roles: [] }).send(featuredPath, 'GET')).status).toBe(403);
   expect((await other.send(poll, 'GET')).status).toBe(404);
   expect((await member.send(reviewPath, 'POST', reviewInput)).status).toBe(403);
   expect(await (await editor.send('/api/editor/contributions?kind=question', 'GET')).json())
@@ -233,8 +239,11 @@ test('review exposes only approved questions and keeps the original poll permiss
   const { uncertainRule: reviewed } = await approval.json() as { uncertainRule: UncertainRule };
   expect(reviewed.reviewStatus).toBe('reviewed');
   expect(await (await other('')).json()).toEqual({ uncertainRules: [expect.objectContaining({ id: question.id, canEdit: false })] });
-  expect(await (await other.send(recentPath, 'GET')).json())
-    .toEqual({ questions: [expect.objectContaining({ id: question.id, createdAt: question.createdAt })] });
+  expect(await (await other.send(featuredPath, 'GET')).json())
+    .toEqual({
+      questions: [expect.objectContaining({ id: question.id, createdAt: question.createdAt, addedCount: 1 })],
+      featured: [expect.objectContaining({ id: question.id })],
+    });
   expect((await other.send(`${poll}/options`, 'POST', { ...option, id: crypto.randomUUID() })).status).toBe(403);
   expect((await other.send(`${poll}/vote`, 'PUT', { previousOptionId: null, optionId: option.id })).status).toBe(200);
   const edited = await member(`/${question.id}`, 'PATCH', { details: '補充說明', baseUpdatedAt: reviewed.updatedAt });

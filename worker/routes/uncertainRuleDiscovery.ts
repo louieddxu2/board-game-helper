@@ -1,15 +1,14 @@
 import { Hono } from 'hono';
-import type { RecentUncertainQuestion, UncertainGameSummary } from '../../src/shared/contentTypes';
+import type { UncertainGameSummary } from '../../src/shared/contentTypes';
 import { requireUser, type AppVariables } from '../auth';
 import { getDatabase } from '../data/database';
 import { questionAccess } from '../data/uncertainRuleAccess';
+import { queryFeaturedHomeQuestions, queryRecentHomeQuestions } from '../data/uncertainRuleHome';
 import type { RouteEnv } from '../env';
 import { setNoCache } from './shared';
 
 export const uncertainRuleDiscovery = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 const pageSize = 48;
-const recentLimit = 12;
-const adminRecentScan = 60;
 
 uncertainRuleDiscovery.get('/api/uncertain-rules/lookup', requireUser, async (c) => {
   const user = c.get('user')!;
@@ -52,37 +51,9 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c)
   if (!admin && c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1') return c.json({ error: 'forbidden' }, 403);
   setNoCache(c);
   const db = getDatabase(c);
-  if (admin) {
-    // Use a bounded scan even if many recently updated questions belong to one game.
-    const { results = [] } = await db.statement(`
-      WITH recent AS MATERIALIZED (
-        SELECT id, game_id, question, created_at, updated_at FROM uncertain_rules INDEXED BY idx_uncertain_admin_recent
-        WHERE review_status <> 'pending' ORDER BY updated_at DESC, id DESC LIMIT ?
-      )
-      SELECT q.id, q.game_id AS gameId, g.slug AS gameSlug, g.display_name AS gameName, q.question, q.created_at AS createdAt
-      FROM recent q CROSS JOIN games g ON g.id = q.game_id
-      WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL
-      ORDER BY q.updated_at DESC, q.id DESC
-    `).bind(adminRecentScan).all<RecentUncertainQuestion & { gameId: string }>();
-    const seen = new Set<string>();
-    const questions: RecentUncertainQuestion[] = [];
-    for (const { gameId, ...question } of results) {
-      if (seen.has(gameId)) continue;
-      seen.add(gameId);
-      questions.push(question);
-      if (questions.length === recentLimit) break;
-    }
-    return c.json({ questions });
-  }
-  const { results = [] } = await db.statement(`
-    SELECT q.id, g.slug AS gameSlug, g.display_name AS gameName, q.question, q.created_at AS createdAt
-    FROM games g INDEXED BY idx_games_with_recent_public_questions
-    CROSS JOIN uncertain_rules q ON q.id = (
-      SELECT id FROM uncertain_rules INDEXED BY idx_uncertain_public_recent
-      WHERE game_id = g.id AND visibility = 'public' ORDER BY updated_at DESC, id DESC LIMIT 1
-    )
-    WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL AND g.uncertain_public_count > 0
-    ORDER BY g.uncertain_updated_at DESC, g.id LIMIT ?
-  `).bind(recentLimit).all<RecentUncertainQuestion>();
-  return c.json({ questions: results });
+  const [questions, featured] = await Promise.all([
+    queryRecentHomeQuestions(db, admin),
+    c.req.query('include') === 'featured' ? queryFeaturedHomeQuestions(db, admin) : undefined,
+  ]);
+  return c.json({ questions, featured });
 });

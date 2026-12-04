@@ -4,11 +4,11 @@ import type { Database, D1Result } from './database';
 export const HOME_RECENT_GAMES = 6;
 /** The newest rules walked to find six games; a burst on one game cannot cost more than this. */
 export const HOME_RECENT_SCAN = 60;
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 /** Days are counted in Taiwan time, where the site's contributors add rules. */
 const TAIWAN_OFFSET_MS = 8 * 3_600_000;
 
-const taiwanDayStart = (timestamp: number) =>
+export const taiwanDayStart = (timestamp: number) =>
   Math.floor((timestamp + TAIWAN_OFFSET_MS) / DAY_MS) * DAY_MS - TAIWAN_OFFSET_MS;
 
 const taiwanDate = (dayStart: number) => new Date(dayStart + TAIWAN_OFFSET_MS).toISOString().slice(0, 10);

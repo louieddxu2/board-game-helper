@@ -19,7 +19,7 @@ import { PwaInstallButton } from '../components/PwaInstallButton';
 import { RecentGamesRail } from '../components/RecentGamesRail';
 import { readHomeMode, resolveHomeMode, writeHomeMode, type HomeMode } from '../lib/homeMode';
 import { useSiteMode } from '../hooks/useSiteMode';
-import { RecentUncertainQuestions } from './RecentUncertainQuestions';
+import { HomeQuestionRail, RecentUncertainQuestions, useHomeQuestions } from './RecentUncertainQuestions';
 import type { SiteMode } from '../lib/siteMode';
 import type { HomePayload, HomeRecentGame, PersonalHomePayload, RuleCard as RuleCardModel } from '../shared/types';
 
@@ -33,6 +33,9 @@ const recentAddedLabel = ({ addedOn, addedCount }: HomeRecentGame) =>
 const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => void; browseMode: SiteMode }) => {
   const navigate = useNavigate();
   const { user, canEdit } = useSession();
+  const showRules = browseMode !== 'uncertain';
+  const showQuestions = browseMode !== 'wrong';
+  const questions = useHomeQuestions(showQuestions, true);
   const toastState = useContext(ToastContext);
   const showToast = toastState?.showToast;
   const [home, setHome] = useState<HomePayload>();
@@ -53,6 +56,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   const homeKey = useRef('');
 
   useEffect(() => {
+    if (!showRules) return;
     let active = true;
     setHomeLoading(true);
     setHomeError(false);
@@ -75,9 +79,10 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       adoptHome(current);
     })().catch(() => { if (active) setHomeError(true); }).finally(() => { if (active) setHomeLoading(false); });
     return () => { active = false; };
-  }, [homeAttempt]);
+  }, [showRules, homeAttempt]);
 
   useEffect(() => {
+    if (!showRules) return;
     let active = true;
     void localDb.getDraft().then((value) => { if (active && value && value.rules.some((rule) => rule.statement)) setDraft(value); }).catch(() => undefined);
     // Aliases come only from a game list this device already keeps; the home page never downloads it for them.
@@ -85,10 +90,10 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       if (active && catalog) setCatalogNames(new Map(catalog.data.games.map(game => [game.slug, game])));
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [showRules]);
 
   useEffect(() => {
-    if (!home) return;
+    if (!showRules || !home) return;
     let active = true;
     setResolvingHome(true);
     const resolveFeatured = async () => {
@@ -150,10 +155,10 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       if (featuredComplete && recentComplete) await localDb.cacheHomeView({ ...home, featuredRules, recentRules }).catch(() => undefined);
     }).catch(() => { if (active) setRulesError(true); }).finally(() => { if (active) setResolvingHome(false); });
     return () => { active = false; };
-  }, [home, homeAttempt]);
+  }, [showRules, home, homeAttempt]);
 
   useEffect(() => {
-    if (!home) return;
+    if (!showRules || !home) return;
     let active = true;
     const refs = (home.featured ?? []).flatMap((ref) => (ref.moreRuleIds ?? []).map((ruleId) => ({ ref, ruleId })));
     void Promise.all(refs.map(async ({ ref, ruleId }) => {
@@ -167,7 +172,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       setResolvedMoreCards(rules);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [home]);
+  }, [showRules, home]);
 
   const displayedFeaturedRules = resolvedCards.length > 0 ? resolvedCards : (home?.featuredRules ?? []);
   const hasHomeError = homeError || rulesError;
@@ -176,6 +181,9 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   // Only the featured cards carry the importance button; recent rules are plain links.
   const gameIdsKey = Array.from(new Set(displayedFeaturedRules.map((r) => r.gameId).filter(Boolean))).sort().join(',');
   const hideFeatured = Boolean(home) && !hasHomeError && !resolvingHome && displayedFeaturedRules.length === 0;
+  const ruleRail = showRules && !hideFeatured;
+  const featuredQuestions = showQuestions ? questions.data?.featured ?? [] : [];
+  const showBothRails = ruleRail && featuredQuestions.length > 0;
 
   // Every width shows one window per game, as on a phone; wider screens show two or three side by side.
   const featuredGames = displayedFeaturedRules.filter((rule, index, rules) =>
@@ -187,7 +195,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   };
 
   useEffect(() => {
-    if (!user || !gameIdsKey) {
+    if (!showRules || !user || !gameIdsKey) {
       setVotedRuleIds(new Set());
       return;
     }
@@ -198,7 +206,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       setVotedRuleIds(new Set(results.flatMap((r) => r.ruleIds)));
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [user?.id, gameIdsKey]);
+  }, [showRules, user?.id, gameIdsKey]);
 
   const toggleRuleImportance = async (rule: RuleCardModel & { gameName: string; gameSlug: string }) => {
     if (!user) return;
@@ -252,54 +260,61 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
 
   return <>
     <ExploreHomeHero browseMode={browseMode} onShowPersonal={onShowPersonal} />
-    {draft && canEdit && <section className="draft-banner">
+    {showRules && draft && canEdit && <section className="draft-banner">
       <div><small>未完成草稿</small><strong>{draft.game?.displayName ?? '尚未選擇遊戲'}・{draft.rules.length} 個輸入格</strong></div>
       <Link to="/add">繼續記錄 →</Link>
     </section>}
-    {!hideFeatured && <section id="discover" className="content-section home-rule-section home-discover-section">
+    {(ruleRail || featuredQuestions.length > 0) && <section id="discover" className="content-section home-rule-section home-discover-section" aria-label="近期常被查閱的遊戲">
       <div className="section-heading"><div><h2>近期常被查閱的遊戲</h2></div></div>
-      {hasHomeError && <div className="content-load-error" role="alert"><p>{hasVisibleHome ? '首頁暫時無法更新，已保留目前內容。' : '首頁內容暫時無法載入，請再試一次。'}</p><button type="button" className="button secondary" disabled={homeLoading || resolvingHome} onClick={() => { setHomeLoading(true); setHomeError(false); setHomeAttempt(value => value + 1); }}>重新載入首頁內容</button></div>}
-      <HomeFeaturedRail label="近期常被查閱的遊戲" previewLines={RULE_WINDOW_LINES}
-        games={featuredGames.map(primary => {
-          const gameHref = `/games/${primary.gameSlug}`;
-          const candidates = [...resolvedMoreCards, ...displayedFeaturedRules, ...resolvedRecentCards];
-          const rules = [primary, ...candidates.filter((rule, index) =>
-            rule.gameId === primary.gameId && rule.id !== primary.id && rule.status === 'published'
-            && candidates.findIndex(candidate => candidate.id === rule.id) === index)];
-          const publishedRuleCount = home?.featured?.find(ref => ref.gameSlug === primary.gameSlug)?.publishedRuleCount;
-          return {
-            id: primary.id,
-            name: primary.gameName,
-            altName: altGameName(primary),
-            href: gameHref,
-            countLabel: publishedRuleCount === undefined ? undefined : `${publishedRuleCount} 條規則`,
-            content: <HomeRuleStack gameHref={gameHref} publishedRuleCount={publishedRuleCount} cards={rules.map(rule => ({
-              id: rule.id,
-              href: `${gameHref}#rule-${encodeURIComponent(rule.id)}`,
-              label: `查看完整規則：${rule.statement}`,
-              content: <RuleCard rule={rule} previewLines={RULE_WINDOW_LINES} hideTitle gameName={primary.gameName} gameHref={gameHref} onTagClick={(tag) => navigate(`${gameHref}?tag=${encodeURIComponent(tag)}`)} importanceVoted={votedRuleIds.has(rule.id)} importanceSaving={savingRuleIds.has(rule.id)} onToggleImportance={user ? () => void toggleRuleImportance(rule) : undefined} />,
-            }))} />,
-          };
-        })}>
-        {!home && !homeError && Array.from({ length: 3 }, (_, index) => (
-          <div className="skeleton-card" key={index}>
-            <div className="skeleton-line title" />
-            <div className="skeleton-line" />
-            <div className="skeleton-line medium" />
-            <div className="skeleton-line short" />
-          </div>
-        ))}
-        {home && resolvingHome && displayedFeaturedRules.length === 0 && Array.from({ length: 3 }, (_, index) => (
-          <div className="skeleton-card" key={`resolving-${index}`}>
-            <div className="skeleton-line title" />
-            <div className="skeleton-line" />
-            <div className="skeleton-line medium" />
-          </div>
-        ))}
-      </HomeFeaturedRail>
+      {ruleRail && <>
+        {showBothRails && <h3 className="home-rail-heading">玩錯的桌遊規則</h3>}
+        {hasHomeError && <div className="content-load-error" role="alert"><p>{hasVisibleHome ? '首頁暫時無法更新，已保留目前內容。' : '首頁內容暫時無法載入，請再試一次。'}</p><button type="button" className="button secondary" disabled={homeLoading || resolvingHome} onClick={() => { setHomeLoading(true); setHomeError(false); setHomeAttempt(value => value + 1); }}>重新載入首頁內容</button></div>}
+        <HomeFeaturedRail label={showBothRails ? '近期常被查閱的遊戲・玩錯的桌遊規則' : '近期常被查閱的遊戲'} previewLines={RULE_WINDOW_LINES}
+          games={featuredGames.map(primary => {
+            const gameHref = `/games/${primary.gameSlug}`;
+            const candidates = [...resolvedMoreCards, ...displayedFeaturedRules, ...resolvedRecentCards];
+            const rules = [primary, ...candidates.filter((rule, index) =>
+              rule.gameId === primary.gameId && rule.id !== primary.id && rule.status === 'published'
+              && candidates.findIndex(candidate => candidate.id === rule.id) === index)];
+            const publishedRuleCount = home?.featured?.find(ref => ref.gameSlug === primary.gameSlug)?.publishedRuleCount;
+            return {
+              id: primary.id,
+              name: primary.gameName,
+              altName: altGameName(primary),
+              href: gameHref,
+              countLabel: publishedRuleCount === undefined ? undefined : `${publishedRuleCount} 條規則`,
+              content: <HomeRuleStack gameHref={gameHref} publishedRuleCount={publishedRuleCount} cards={rules.map(rule => ({
+                id: rule.id,
+                href: `${gameHref}#rule-${encodeURIComponent(rule.id)}`,
+                label: `查看完整規則：${rule.statement}`,
+                content: <RuleCard rule={rule} previewLines={RULE_WINDOW_LINES} hideTitle gameName={primary.gameName} gameHref={gameHref} onTagClick={(tag) => navigate(`${gameHref}?tag=${encodeURIComponent(tag)}`)} importanceVoted={votedRuleIds.has(rule.id)} importanceSaving={savingRuleIds.has(rule.id)} onToggleImportance={user ? () => void toggleRuleImportance(rule) : undefined} />,
+              }))} />,
+            };
+          })}>
+          {!home && !homeError && Array.from({ length: 3 }, (_, index) => (
+            <div className="skeleton-card" key={index}>
+              <div className="skeleton-line title" />
+              <div className="skeleton-line" />
+              <div className="skeleton-line medium" />
+              <div className="skeleton-line short" />
+            </div>
+          ))}
+          {home && resolvingHome && displayedFeaturedRules.length === 0 && Array.from({ length: 3 }, (_, index) => (
+            <div className="skeleton-card" key={`resolving-${index}`}>
+              <div className="skeleton-line title" />
+              <div className="skeleton-line" />
+              <div className="skeleton-line medium" />
+            </div>
+          ))}
+        </HomeFeaturedRail>
+      </>}
+      {featuredQuestions.length > 0 && <>
+        {showBothRails && <h3 className="home-rail-heading">不確定的桌遊規則</h3>}
+        <HomeQuestionRail questions={featuredQuestions} label={showBothRails ? '近期常被查閱的遊戲・不確定的桌遊規則' : '近期常被查閱的遊戲'} />
+      </>}
     </section>}
     <AdSlot placement="home-after-game-exploration" />
-    {resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
+    {showRules && resolvedRecentCards.length > 0 && <section className="content-section home-rule-section" aria-label="近期新增的規則">
       <div className="section-heading"><div><h2>近期新增的規則</h2></div></div>
       <ul className="home-recent-list">{resolvedRecentCards.map((rule) => {
         const added = home?.recentGames?.find((game) => game.ruleId === rule.id);
@@ -307,7 +322,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
           gameName={rule.gameName} statement={rule.statement} date={added && recentAddedLabel(added)} /></li>;
       })}</ul>
     </section>}
-    {browseMode === 'all' && <RecentUncertainQuestions />}
+    {showQuestions && <RecentUncertainQuestions {...questions} />}
   </>;
 };
 
@@ -316,6 +331,7 @@ const PersonalHome = ({ data, onShowExplore, browseMode }: { data?: PersonalHome
   const { user } = useSession();
   const [query, setQuery] = useState('');
   const [recentGames, setRecentGames] = useState<Array<{ id: string; slug: string; displayName: string }>>([]);
+  const questions = useHomeQuestions(browseMode === 'all');
 
   useEffect(() => {
     let active = true;
@@ -362,7 +378,7 @@ const PersonalHome = ({ data, onShowExplore, browseMode }: { data?: PersonalHome
       <div className="personal-home-heading"><h2 id="recent-updates-heading">近期新增與修改</h2><span>規則動態</span></div>
       <div className="personal-home-grid">{recentUpdates.map((game) => <PersonalHomeCard key={game.id} game={game} />)}</div>
     </section></div>}
-    {browseMode === 'all' && <div className="personal-home-content"><RecentUncertainQuestions /></div>}
+    {browseMode === 'all' && <div className="personal-home-content"><RecentUncertainQuestions {...questions} /></div>}
   </div>;
 };
 
@@ -422,12 +438,8 @@ export const HomePage = () => {
   }, [user, mode, setHeaderAction, showRules]);
 
   if (waitingForQuestions) return <section className="content-section" aria-busy="true"><p className="muted">讀取中…</p></section>;
-  if (!showRules) return <>
-    <ExploreHomeHero browseMode={siteMode} />
-    <RecentUncertainQuestions swipeable />
-  </>;
-  if (!loading && user && mode === 'personal') {
+  if (showRules && !loading && user && mode === 'personal') {
     return <PersonalHome data={personalHome} onShowExplore={() => selectMode('explore')} browseMode={siteMode} />;
   }
-  return <ExploreHome onShowPersonal={user ? () => selectMode('personal') : undefined} browseMode={siteMode} />;
+  return <ExploreHome onShowPersonal={showRules && user ? () => selectMode('personal') : undefined} browseMode={siteMode} />;
 };

@@ -6,6 +6,7 @@ import type { RouteEnv } from '../env';
 import type { D1Result } from '../data/database';
 import { getDatabase } from '../data/database';
 import { queryHomeRecentGames } from '../data/homeRecentGames';
+import { weeklyGameViews } from '../data/gameViews';
 import { assertMutationOrigin, cleanOptional, createId, normalizeEmail, normalizeText, now, sha256Hex, slugify, trustedOrigins } from '../utils';
 import { normalizedReviewContent, REVIEW_FORMAT, REVIEW_SCHEMA_VERSION, reviewContentHash, reviewContentSchema, reviewFileSchema, sameReviewContent, type ReviewContent, type ReviewFile } from '../review';
 import { parseReviewCsv, serializeReviewCsv } from '../review-csv';
@@ -23,13 +24,7 @@ homeRoutes.get('/api/home', async (c) => {
   const [popularGameIdsRaw, recentGames] = await Promise.all([
     getDatabase(c).statement(`
       SELECT views.game_id, views.view_count
-      FROM (
-        -- Read only this week's view rows, then look up just the viewed games.
-        SELECT game_id, SUM(view_count) AS view_count, MAX(last_view_at) AS last_view_at
-        FROM game_daily_view_counts INDEXED BY idx_game_daily_view_counts_date
-        WHERE view_date >= DATE('now', '-6 days')
-        GROUP BY game_id
-      ) views
+      FROM (${weeklyGameViews}) views
       CROSS JOIN games g ON g.id = views.game_id
       WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL
       ORDER BY views.view_count DESC, views.last_view_at DESC

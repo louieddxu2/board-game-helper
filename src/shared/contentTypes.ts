@@ -138,6 +138,16 @@ export interface RecentUncertainQuestion {
   gameName: string;
   question: string;
   createdAt: number;
+  addedCount?: number;
+}
+
+export interface FeaturedUncertainQuestion extends RecentUncertainQuestion {
+  gameEnglishName?: string;
+}
+
+export interface UncertainHomeQuestions {
+  questions: RecentUncertainQuestion[];
+  featured?: FeaturedUncertainQuestion[];
 }
 
 export interface UncertainRulePoll {
