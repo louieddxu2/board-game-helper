@@ -7,7 +7,8 @@ import {
 } from './check-d1-trigger-fanout.mjs';
 import { parsePendingMigrations } from './d1-migration-list.mjs';
 
-test('the old declassification trigger and migration are rejected; the current schema is safe', () => {
+// This test applies the migration history twice while the release suite runs other database tests.
+test('the old declassification trigger and migration are rejected; the current schema is safe', { timeout: 15_000 }, () => {
   const old = buildMigratedSchema('0109_canonicalize_expansion_attribute_configurations.sql');
   try {
     expect(auditTriggerFanout(old).some((issue) =>
