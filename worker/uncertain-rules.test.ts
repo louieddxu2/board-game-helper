@@ -217,6 +217,11 @@ test('review exposes only approved questions and keeps the original poll permiss
   const reviewInput = { baseUpdatedAt: question.updatedAt };
   const option = { id: crypto.randomUUID(), statement: '各拿一分' };
   expect(await (await other('')).json()).toEqual({ uncertainRules: [] });
+  const recentPath = '/api/uncertain-rules/recent';
+  expect(await (await admin.send(recentPath, 'GET')).json())
+    .toEqual({ questions: [expect.objectContaining({ question: '舊有私有問題' })] });
+  expect(await (await other.send(recentPath, 'GET')).json()).toEqual({ questions: [] });
+  expect((await as({ id: 'ur-other', roles: [] }).send(recentPath, 'GET')).status).toBe(403);
   expect((await other.send(poll, 'GET')).status).toBe(404);
   expect((await member.send(reviewPath, 'POST', reviewInput)).status).toBe(403);
   expect(await (await editor.send('/api/editor/contributions?kind=question', 'GET')).json())
@@ -228,7 +233,7 @@ test('review exposes only approved questions and keeps the original poll permiss
   const { uncertainRule: reviewed } = await approval.json() as { uncertainRule: UncertainRule };
   expect(reviewed.reviewStatus).toBe('reviewed');
   expect(await (await other('')).json()).toEqual({ uncertainRules: [expect.objectContaining({ id: question.id, canEdit: false })] });
-  expect(await (await other.send('/api/uncertain-rules/recent', 'GET')).json())
+  expect(await (await other.send(recentPath, 'GET')).json())
     .toEqual({ questions: [expect.objectContaining({ id: question.id })] });
   expect((await other.send(`${poll}/options`, 'POST', { ...option, id: crypto.randomUUID() })).status).toBe(403);
   expect((await other.send(`${poll}/vote`, 'PUT', { previousOptionId: null, optionId: option.id })).status).toBe(200);

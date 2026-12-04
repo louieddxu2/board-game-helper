@@ -22,6 +22,28 @@ test('ordinary members have no question entry or discovery requests when the fea
   expect((await page.request.post('/api/uncertain-rules', { data: {} })).status()).toBe(403);
 });
 
+test('the admin home can open recent private questions from both display modes', { tag: '@ui' }, async ({ page }) => {
+  test.skip(enabled, 'Requires the default Worker with private admin questions');
+  expect((await page.request.post('/api/auth/dev', { data: {} })).ok()).toBe(true);
+  const record = await page.request.post('/api/uncertain-rules', { data: {
+    newGame: { displayName: `近期不確定規則 ${crypto.randomUUID().slice(0, 8)}` },
+    rules: [{ question: '起始玩家可以先拿獎勵嗎？' }, { question: '補牌前需要棄牌嗎？' }],
+  } });
+  expect(record.status()).toBe(201);
+  const { gameSlug, uncertainRules } = await record.json() as { gameSlug: string; uncertainRules: UncertainRule[] };
+
+  await page.goto('/');
+  const recent = page.getByRole('link', { name: /補牌前需要棄牌嗎？/ });
+  await expect(recent).toHaveCount(0);
+  await chooseDisplay(page, '全部');
+  await expect(recent).toBeVisible();
+  await chooseDisplay(page, '不確定的桌遊規則');
+  await expect(recent).toHaveAttribute('href', `/games/${encodeURIComponent(gameSlug)}#question-${uncertainRules[1].id}`);
+  await recent.click();
+  await expect(page.getByText('起始玩家可以先拿獎勵嗎？')).toBeVisible();
+  await expect(page.getByText('補牌前需要棄牌嗎？')).toBeVisible();
+});
+
 test('an ordinary member has separate six-record allowances and can retry and submit for review', async ({ page, browser, baseURL }) => {
   test.skip(!enabled, 'Requires the local Worker with question submissions enabled');
 

@@ -8,6 +8,8 @@ import { setNoCache } from './shared';
 
 export const uncertainRuleDiscovery = new Hono<{ Bindings: RouteEnv; Variables: AppVariables }>();
 const pageSize = 48;
+const recentLimit = 12;
+const adminRecentScan = 60;
 
 uncertainRuleDiscovery.get('/api/uncertain-rules/lookup', requireUser, async (c) => {
   const user = c.get('user')!;
@@ -46,9 +48,33 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/catalog', requireUser, async (c
 });
 
 uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c) => {
-  if (c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1' && !c.get('user')!.roles.includes('admin')) return c.json({ error: 'forbidden' }, 403);
+  const admin = c.get('user')!.roles.includes('admin');
+  if (!admin && c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1') return c.json({ error: 'forbidden' }, 403);
   setNoCache(c);
-  const { results = [] } = await getDatabase(c).statement(`
+  const db = getDatabase(c);
+  if (admin) {
+    // Use a bounded scan even if many recently updated questions belong to one game.
+    const { results = [] } = await db.statement(`
+      WITH recent AS MATERIALIZED (
+        SELECT id, game_id, question, updated_at FROM uncertain_rules INDEXED BY idx_uncertain_admin_recent
+        WHERE review_status <> 'pending' ORDER BY updated_at DESC, id DESC LIMIT ?
+      )
+      SELECT q.id, q.game_id AS gameId, g.slug AS gameSlug, g.display_name AS gameName, q.question
+      FROM recent q CROSS JOIN games g ON g.id = q.game_id
+      WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL
+      ORDER BY q.updated_at DESC, q.id DESC
+    `).bind(adminRecentScan).all<RecentUncertainQuestion & { gameId: string }>();
+    const seen = new Set<string>();
+    const questions: RecentUncertainQuestion[] = [];
+    for (const { gameId, ...question } of results) {
+      if (seen.has(gameId)) continue;
+      seen.add(gameId);
+      questions.push(question);
+      if (questions.length === recentLimit) break;
+    }
+    return c.json({ questions });
+  }
+  const { results = [] } = await db.statement(`
     SELECT q.id, g.slug AS gameSlug, g.display_name AS gameName, q.question
     FROM games g INDEXED BY idx_games_with_recent_public_questions
     CROSS JOIN uncertain_rules q ON q.id = (
@@ -56,7 +82,7 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c)
       WHERE game_id = g.id AND visibility = 'public' ORDER BY updated_at DESC, id DESC LIMIT 1
     )
     WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL AND g.uncertain_public_count > 0
-    ORDER BY g.uncertain_updated_at DESC, g.id LIMIT 12
-  `).all<RecentUncertainQuestion>();
+    ORDER BY g.uncertain_updated_at DESC, g.id LIMIT ?
+  `).bind(recentLimit).all<RecentUncertainQuestion>();
   return c.json({ questions: results });
 });

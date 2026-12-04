@@ -18,7 +18,7 @@ export const RecentUncertainQuestions = () => {
     <div className="section-heading"><div><h2>近期新增的不確定規則</h2></div></div>
     {failed ? <p className="form-error" role="alert">暫時無法讀取近期問題。
       <button type="button" className="text-action" onClick={() => setAttempt(value => value + 1)}>重試</button></p>
-      : !questions ? <p className="muted">讀取中…</p> : questions.length === 0 ? <p className="muted">目前還沒有已審核的問題。</p>
+      : !questions ? <p className="muted">讀取中…</p> : questions.length === 0 ? <p className="muted">目前沒有近期問題。</p>
         : <ul className="home-recent-list">{questions.map(({ id, gameSlug, gameName, question }) => <li key={id}>
           <Link to={`/games/${encodeURIComponent(gameSlug)}#question-${id}`}>
             <span className="home-recent-heading"><span className="home-recent-game">{gameName}</span></span>
