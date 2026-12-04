@@ -146,6 +146,10 @@ export const localDbContent = {
       if (game) await db.put('games', { ...game, rulesFetchedAt: 0 });
     }
   },
+  rememberRecentGame: async ({ id, slug, displayName, englishName }: Pick<GameDetail, 'id' | 'slug' | 'displayName' | 'englishName'>) => {
+    const db = await getDatabase();
+    await db.put('recentGames', { id, slug, displayName, englishName, viewedAt: Date.now() });
+  },
   cacheGame: async (game: GameDetail, rulesComplete = false) => {
     const db = await getDatabase();
     const cachedAt = Date.now();

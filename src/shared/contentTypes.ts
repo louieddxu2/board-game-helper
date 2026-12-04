@@ -137,6 +137,7 @@ export interface RecentUncertainQuestion {
   gameSlug: string;
   gameName: string;
   question: string;
+  createdAt: number;
 }
 
 export interface UncertainRulePoll {

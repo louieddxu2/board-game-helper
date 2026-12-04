@@ -1,11 +1,12 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { AdSlot } from '../components/AdSlot';
 import { GameSearch } from '../components/GameSearch';
 import { RuleCard } from '../components/RuleCard';
-import { HOME_MORE_ROW, HomeRuleStack } from '../components/HomeRuleStack';
-import { HomeGameTabs } from '../components/HomeGameTabs';
-import { HomeRailArrows } from '../components/HomeRailArrows';
+import { HomeRuleStack } from '../components/HomeRuleStack';
+import { HomeFeaturedRail } from '../components/HomeFeaturedRail';
+import { ExploreHomeHero } from '../components/ExploreHomeHero';
+import { HomeRecentLink } from '../components/HomeRecentLink';
 import { useSession } from '../context/SessionContext';
 import { ToastContext } from '../context/ToastContext';
 import { api } from '../lib/api';
@@ -29,21 +30,13 @@ const RULE_WINDOW_LINES = 6;
 const recentAddedLabel = ({ addedOn, addedCount }: HomeRecentGame) =>
   `${Number(addedOn.slice(5, 7))}/${Number(addedOn.slice(8, 10))} 新增 ${addedCount} 條`;
 
-// One swipe step of the featured rail: one game's card plus the gap after it.
-const railStep = (rail: HTMLElement) => {
-  const width = (rail.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
-  return width > 0 ? width + parseFloat(getComputedStyle(rail).columnGap || '0') : 0;
-};
-
 const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => void; browseMode: SiteMode }) => {
   const navigate = useNavigate();
   const { user, canEdit } = useSession();
   const toastState = useContext(ToastContext);
   const showToast = toastState?.showToast;
   const [home, setHome] = useState<HomePayload>();
-  const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<{ game?: { displayName: string }; rules: Array<unknown> }>();
-  const [recentGames, setRecentGames] = useState<Array<{ id: string; slug: string; displayName: string }>>([]);
   const [catalogNames, setCatalogNames] = useState<Map<string, { englishName?: string; aliases?: string[] }>>(new Map());
   const [resolvedCards, setResolvedCards] = useState<(RuleCardModel & { gameName: string; gameSlug: string })[]>([]);
   const [resolvedRecentCards, setResolvedRecentCards] = useState<(RuleCardModel & { gameName: string; gameSlug: string })[]>([]);
@@ -58,22 +51,6 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   const [savingRuleIds, setSavingRuleIds] = useState<Set<string>>(new Set());
   const homeGeneratedAt = useRef(0);
   const homeKey = useRef('');
-  const [railIndex, setRailIndex] = useState(0);
-  // How many games the rail shows at once: one on a phone, two or three on wider screens.
-  const [railVisible, setRailVisible] = useState(1);
-  const railRef = useRef<HTMLDivElement>(null);
-  // While a tapped game tab scrolls the rail there, the games it passes must not take the selection.
-  const pendingRailIndex = useRef<number | null>(null);
-  const railSettleTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(railSettleTimer.current), []);
-  // Once the rail rests, a tapped game still wins: a tap during a swipe's momentum can be overridden by it.
-  const settleRail = (rail: HTMLElement) => {
-    const pending = pendingRailIndex.current;
-    pendingRailIndex.current = null;
-    const step = railStep(rail);
-    if (pending === null || step <= 0) return;
-    if (Math.abs(rail.scrollLeft - pending * step) >= 2) rail.scrollTo({ left: pending * step, behavior: 'auto' });
-  };
 
   useEffect(() => {
     let active = true;
@@ -103,7 +80,6 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   useEffect(() => {
     let active = true;
     void localDb.getDraft().then((value) => { if (active && value && value.rules.some((rule) => rule.statement)) setDraft(value); }).catch(() => undefined);
-    void localDb.recentGames().then((games) => { if (active) setRecentGames(games); }).catch(() => undefined);
     // Aliases come only from a game list this device already keeps; the home page never downloads it for them.
     void localDb.getLatestGameCatalog().then((catalog) => {
       if (active && catalog) setCatalogNames(new Map(catalog.data.games.map(game => [game.slug, game])));
@@ -204,54 +180,10 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   // Every width shows one window per game, as on a phone; wider screens show two or three side by side.
   const featuredGames = displayedFeaturedRules.filter((rule, index, rules) =>
     rules.findIndex(candidate => candidate.gameId === rule.gameId) === index);
-  const featuredKey = featuredGames.map(rule => rule.id).join(',');
   const altGameName = (rule: { gameName: string; gameSlug: string }) => {
     const known = catalogNames.get(rule.gameSlug);
     const englishName = home?.featured?.find(ref => ref.gameSlug === rule.gameSlug)?.gameEnglishName ?? known?.englishName;
     return secondaryGameName(rule.gameName, englishName, known?.aliases);
-  };
-
-  // The window holds a card with six lines of rule text, whatever the screen height, plus the 看更多 row below it.
-  // A first card with fewer lines leaves the rest of that space for the game's next rule.
-  useLayoutEffect(() => {
-    const rail = railRef.current;
-    if (!rail || typeof ResizeObserver === 'undefined') return;
-    const firstCards = Array.from(rail.querySelectorAll<HTMLElement>('.home-rule-stack > .home-rule-stack-entry:first-child'));
-    const measure = () => {
-      let frame = 0;
-      let line = 0;
-      for (const entry of firstCards) {
-        const paragraphs = Array.from(entry.querySelectorAll<HTMLElement>('.rule-card-preview p'));
-        const text = paragraphs.reduce((sum, paragraph) => sum + paragraph.getBoundingClientRect().height, 0);
-        frame = Math.max(frame, entry.getBoundingClientRect().height - text);
-        for (const paragraph of paragraphs) line = Math.max(line, parseFloat(getComputedStyle(paragraph).lineHeight) || 0);
-      }
-      rail.style.setProperty('--home-rail-height', `${Math.ceil(frame + RULE_WINDOW_LINES * line + HOME_MORE_ROW)}px`);
-      // Tablets and desktops name each game just above its card, inside the window.
-      const name = rail.querySelector<HTMLElement>('.home-rail-game-name');
-      const nameRow = name && name.offsetHeight > 0 ? name.offsetHeight + parseFloat(getComputedStyle(name.parentElement!).rowGap || '0') : 0;
-      rail.style.setProperty('--home-rail-height', `${Math.ceil(nameRow + frame + RULE_WINDOW_LINES * line + HOME_MORE_ROW)}px`);
-      const step = railStep(rail);
-      // A peeking next game does not count as shown.
-      if (step > 0) setRailVisible(Math.max(1, Math.floor((rail.clientWidth - parseFloat(getComputedStyle(rail).paddingLeft || '0') + parseFloat(getComputedStyle(rail).columnGap || '0')) / step)));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(rail);
-    firstCards.forEach(entry => observer.observe(entry));
-    measure();
-    return () => observer.disconnect();
-  }, [featuredKey]);
-
-  // Brings a featured game into view from its tab or an arrow. The last games cannot reach the left edge;
-  // they come into view with the rail scrolled to its end.
-  const showRailGame = (wanted: number) => {
-    const rail = railRef.current;
-    if (!rail) return;
-    const index = Math.max(0, Math.min(wanted, featuredGames.length - railVisible));
-    pendingRailIndex.current = index;
-    setRailIndex(index);
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    rail.scrollTo({ left: index * railStep(rail), behavior: reduceMotion ? 'auto' : 'smooth' });
   };
 
   useEffect(() => {
@@ -319,19 +251,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
   };
 
   return <>
-    <section className="hero">
-      <div className="hero-bg" aria-hidden="true" />
-      <h1>這次玩對，或是下次玩對。</h1>
-      {onShowPersonal && <button type="button" className="home-mode-button explore-mode-button" onClick={onShowPersonal}>我的收藏</button>}
-      <PwaInstallButton />
-      <div className="hero-inner"><div className="hero-main">
-        <div className="hero-search" id="home-search">
-          <GameSearch value={query} onChange={setQuery} browseMode={browseMode} onSelect={(game) => navigate(`/games/${game.slug}`)} allowCreate onCreate={user ? (name) => { navigate(`/add?name=${encodeURIComponent(name)}`); } : undefined} />
-        </div>
-        {recentGames.length > 0 && <div className="hero-recents"><span>最近：</span><RecentGamesRail games={recentGames} className="hero-recents-list" /></div>}
-      </div>
-      </div>
-    </section>
+    <ExploreHomeHero browseMode={browseMode} onShowPersonal={onShowPersonal} />
     {draft && canEdit && <section className="draft-banner">
       <div><small>未完成草稿</small><strong>{draft.game?.displayName ?? '尚未選擇遊戲'}・{draft.rules.length} 個輸入格</strong></div>
       <Link to="/add">繼續記錄 →</Link>
@@ -339,54 +259,28 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
     {!hideFeatured && <section id="discover" className="content-section home-rule-section home-discover-section">
       <div className="section-heading"><div><h2>近期常被查閱的遊戲</h2></div></div>
       {hasHomeError && <div className="content-load-error" role="alert"><p>{hasVisibleHome ? '首頁暫時無法更新，已保留目前內容。' : '首頁內容暫時無法載入，請再試一次。'}</p><button type="button" className="button secondary" disabled={homeLoading || resolvingHome} onClick={() => { setHomeLoading(true); setHomeError(false); setHomeAttempt(value => value + 1); }}>重新載入首頁內容</button></div>}
-      {/* A phone, one game at a time, names the games in a tab row; wider screens name each game above its own card. */}
-      {featuredGames.length > 1 && <HomeGameTabs
-        games={featuredGames.map(rule => ({ id: rule.gameId, name: rule.gameName, altName: altGameName(rule) }))}
-        active={railIndex}
-        onSelect={showRailGame}
-      />}
-      <div className="home-rail-frame">
-      <div ref={railRef} className={`rule-grid home-featured-rail${featuredGames.length ? ' has-cards' : ''}`} data-drag-scroll
-        onTouchStart={() => { pendingRailIndex.current = null; }}
-        onPointerDown={() => { pendingRailIndex.current = null; }}
-        onWheel={() => { pendingRailIndex.current = null; }}
-        onScroll={(event) => {
-          const rail = event.currentTarget;
-          const step = railStep(rail);
-          if (step <= 0) return;
-          const index = Math.round(rail.scrollLeft / step);
-          window.clearTimeout(railSettleTimer.current);
-          railSettleTimer.current = window.setTimeout(() => settleRail(rail), 150);
-          const pending = pendingRailIndex.current;
-          if (pending !== null) {
-            if (index === pending && Math.abs(rail.scrollLeft - pending * step) < 2) pendingRailIndex.current = null;
-            return;
-          }
-          setRailIndex(index);
-        }}>
-        {featuredGames.map(primary => {
+      <HomeFeaturedRail label="近期常被查閱的遊戲" previewLines={RULE_WINDOW_LINES}
+        games={featuredGames.map(primary => {
           const gameHref = `/games/${primary.gameSlug}`;
           const candidates = [...resolvedMoreCards, ...displayedFeaturedRules, ...resolvedRecentCards];
           const rules = [primary, ...candidates.filter((rule, index) =>
             rule.gameId === primary.gameId && rule.id !== primary.id && rule.status === 'published'
             && candidates.findIndex(candidate => candidate.id === rule.id) === index)];
           const publishedRuleCount = home?.featured?.find(ref => ref.gameSlug === primary.gameSlug)?.publishedRuleCount;
-          const altName = altGameName(primary);
-          return <div className="home-rail-game" key={primary.id}>
-            <Link className="home-rail-game-name" to={gameHref}>
-              <span className="home-rail-game-title">{primary.gameName}</span>
-              {altName && <span className="home-rail-game-alt">{altName}</span>}
-              {publishedRuleCount !== undefined && <span className="home-rail-game-count">{publishedRuleCount} 條規則</span>}
-              <span className="home-rail-game-arrow" aria-hidden="true">›</span>
-            </Link>
-            <HomeRuleStack gameHref={gameHref} publishedRuleCount={publishedRuleCount} cards={rules.map(rule => ({
-            id: rule.id,
-            href: `${gameHref}#rule-${encodeURIComponent(rule.id)}`,
-            label: `查看完整規則：${rule.statement}`,
-            content: <RuleCard rule={rule} previewLines={RULE_WINDOW_LINES} hideTitle gameName={primary.gameName} gameHref={gameHref} onTagClick={(tag) => navigate(`${gameHref}?tag=${encodeURIComponent(tag)}`)} importanceVoted={votedRuleIds.has(rule.id)} importanceSaving={savingRuleIds.has(rule.id)} onToggleImportance={user ? () => void toggleRuleImportance(rule) : undefined} />,
-          }))} />
-          </div>;
-        })}
+          return {
+            id: primary.id,
+            name: primary.gameName,
+            altName: altGameName(primary),
+            href: gameHref,
+            countLabel: publishedRuleCount === undefined ? undefined : `${publishedRuleCount} 條規則`,
+            content: <HomeRuleStack gameHref={gameHref} publishedRuleCount={publishedRuleCount} cards={rules.map(rule => ({
+              id: rule.id,
+              href: `${gameHref}#rule-${encodeURIComponent(rule.id)}`,
+              label: `查看完整規則：${rule.statement}`,
+              content: <RuleCard rule={rule} previewLines={RULE_WINDOW_LINES} hideTitle gameName={primary.gameName} gameHref={gameHref} onTagClick={(tag) => navigate(`${gameHref}?tag=${encodeURIComponent(tag)}`)} importanceVoted={votedRuleIds.has(rule.id)} importanceSaving={savingRuleIds.has(rule.id)} onToggleImportance={user ? () => void toggleRuleImportance(rule) : undefined} />,
+            }))} />,
+          };
+        })}>
         {!home && !homeError && Array.from({ length: 3 }, (_, index) => (
           <div className="skeleton-card" key={index}>
             <div className="skeleton-line title" />
@@ -402,23 +296,15 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
             <div className="skeleton-line medium" />
           </div>
         ))}
-      </div>
-      <HomeRailArrows canPrev={railIndex > 0} canNext={railIndex < featuredGames.length - railVisible}
-        onPrev={() => showRailGame(railIndex - 1)} onNext={() => showRailGame(railIndex + 1)} />
-      </div>
+      </HomeFeaturedRail>
     </section>}
     <AdSlot placement="home-after-game-exploration" />
     {resolvedRecentCards.length > 0 && <section className="content-section home-rule-section">
       <div className="section-heading"><div><h2>近期新增的規則</h2></div></div>
       <ul className="home-recent-list">{resolvedRecentCards.map((rule) => {
         const added = home?.recentGames?.find((game) => game.ruleId === rule.id);
-        return <li key={rule.id}><Link to={`/games/${rule.gameSlug}#rule-${encodeURIComponent(rule.id)}`}>
-          <span className="home-recent-heading">
-            <span className="home-recent-game">{rule.gameName}</span>
-            {added && <span className="home-recent-added">{recentAddedLabel(added)}</span>}
-          </span>
-          <span className="home-recent-statement">{rule.statement}</span>
-        </Link></li>;
+        return <li key={rule.id}><HomeRecentLink href={`/games/${rule.gameSlug}#rule-${encodeURIComponent(rule.id)}`}
+          gameName={rule.gameName} statement={rule.statement} date={added && recentAddedLabel(added)} /></li>;
       })}</ul>
     </section>}
     {browseMode === 'all' && <RecentUncertainQuestions />}
@@ -480,22 +366,6 @@ const PersonalHome = ({ data, onShowExplore, browseMode }: { data?: PersonalHome
   </div>;
 };
 
-const QuestionHome = () => {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState('');
-  return <>
-    <section className="hero"><div className="hero-bg" aria-hidden="true" />
-      <div className="hero-inner"><div className="hero-main"><div className="hero-search" id="home-search">
-        <GameSearch value={query} onChange={setQuery} browseMode="uncertain" allowCreate
-          createLabel={name => `＋ 記錄「${name}」`}
-          onCreate={name => navigate(`/add?name=${encodeURIComponent(name)}`)}
-          onSelect={game => navigate(`/games/${encodeURIComponent(game.slug)}`)} />
-      </div></div></div>
-    </section>
-    <RecentUncertainQuestions />
-  </>;
-};
-
 export const HomePage = () => {
   const { user, loading } = useSession();
   const { mode: siteMode, showRules, waitingForQuestions } = useSiteMode();
@@ -552,7 +422,10 @@ export const HomePage = () => {
   }, [user, mode, setHeaderAction, showRules]);
 
   if (waitingForQuestions) return <section className="content-section" aria-busy="true"><p className="muted">讀取中…</p></section>;
-  if (!showRules) return <QuestionHome />;
+  if (!showRules) return <>
+    <ExploreHomeHero browseMode={siteMode} />
+    <RecentUncertainQuestions swipeable />
+  </>;
   if (!loading && user && mode === 'personal') {
     return <PersonalHome data={personalHome} onShowExplore={() => selectMode('explore')} browseMode={siteMode} />;
   }

@@ -490,8 +490,10 @@ export const api = {
   },
   gameOverview: async (identifier: string) => {
     const cached = await localDb.getCachedGame(identifier, false).catch(() => undefined);
-    if (cached) return { game: { ...cached.data, rules: [] } };
-    return uncachedRead<{ game: GameDetail }>(`/api/games/${encodeURIComponent(identifier)}/overview`, 'question-only view loads game context without its regular rules');
+    const result = cached ? { game: { ...cached.data, rules: [] } }
+      : await uncachedRead<{ game: GameDetail }>(`/api/games/${encodeURIComponent(identifier)}/overview`, 'question-only view loads game context without its regular rules');
+    await localDb.rememberRecentGame(result.game).catch(() => undefined);
+    return result;
   },
   catalogGames,
   syncCatalogGames,

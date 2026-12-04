@@ -32,7 +32,7 @@ const runMarquees = (row: HTMLElement, active: number) => {
 
 // Names the game each featured card belongs to and switches between them. Every tab keeps one width, at most
 // eight full-width characters, so the row stays still while swiping; the selected tab sits in the centre.
-export const HomeGameTabs = ({ games, active, onSelect }: { games: GameTab[]; active: number; onSelect(index: number): void }) => {
+export const HomeGameTabs = ({ games, active, onSelect, label }: { games: GameTab[]; active: number; onSelect(index: number): void; label: string }) => {
   const rowRef = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
   const gamesKey = games.map(game => `${game.id}:${game.altName ?? ''}`).join(',');
@@ -67,7 +67,7 @@ export const HomeGameTabs = ({ games, active, onSelect }: { games: GameTab[]; ac
     return () => { current = false; };
   }, [active, gamesKey]);
 
-  return <div ref={rowRef} className="home-game-tabs" data-drag-scroll role="tablist" aria-label="近期常被查閱的遊戲">
+  return <div ref={rowRef} className="home-game-tabs" data-drag-scroll role="tablist" aria-label={label}>
     {games.map((game, index) => <button
       key={game.id}
       type="button"

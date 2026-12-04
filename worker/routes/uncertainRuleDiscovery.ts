@@ -56,10 +56,10 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c)
     // Use a bounded scan even if many recently updated questions belong to one game.
     const { results = [] } = await db.statement(`
       WITH recent AS MATERIALIZED (
-        SELECT id, game_id, question, updated_at FROM uncertain_rules INDEXED BY idx_uncertain_admin_recent
+        SELECT id, game_id, question, created_at, updated_at FROM uncertain_rules INDEXED BY idx_uncertain_admin_recent
         WHERE review_status <> 'pending' ORDER BY updated_at DESC, id DESC LIMIT ?
       )
-      SELECT q.id, q.game_id AS gameId, g.slug AS gameSlug, g.display_name AS gameName, q.question
+      SELECT q.id, q.game_id AS gameId, g.slug AS gameSlug, g.display_name AS gameName, q.question, q.created_at AS createdAt
       FROM recent q CROSS JOIN games g ON g.id = q.game_id
       WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL
       ORDER BY q.updated_at DESC, q.id DESC
@@ -75,7 +75,7 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c)
     return c.json({ questions });
   }
   const { results = [] } = await db.statement(`
-    SELECT q.id, g.slug AS gameSlug, g.display_name AS gameName, q.question
+    SELECT q.id, g.slug AS gameSlug, g.display_name AS gameName, q.question, q.created_at AS createdAt
     FROM games g INDEXED BY idx_games_with_recent_public_questions
     CROSS JOIN uncertain_rules q ON q.id = (
       SELECT id FROM uncertain_rules INDEXED BY idx_uncertain_public_recent
