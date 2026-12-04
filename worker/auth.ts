@@ -190,7 +190,7 @@ const upsertGoogleUser = async (c: AppContext, profile: {
         ON CONFLICT(user_id, role) DO NOTHING
       `).bind(userId, timestamp, invite.id),
       requireAttributeReplayAfterChange(getDatabase(c)),
-      ...trustContributorStatements(getDatabase(c), userId),
+      ...trustContributorStatements(getDatabase(c), userId, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1'),
       getDatabase(c).statement(`
         UPDATE editor_invitations
         SET claimed_by = ?, claimed_at = ?, email_hash = NULL, masked_email = NULL

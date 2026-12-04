@@ -163,7 +163,7 @@ adminRoutes.post('/api/admin/editors/:userId/grant', requireRole('admin'), async
       ON CONFLICT(user_id, role) DO UPDATE SET revoked_at = NULL, granted_at = excluded.granted_at, granted_by = excluded.granted_by
     `).bind(userId, body.data.role, c.get('user')!.id, now()),
     requireAttributeReplayAfterChange(getDatabase(c)),
-    ...trustContributorStatements(getDatabase(c), userId),
+    ...trustContributorStatements(getDatabase(c), userId, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1'),
   ]);
   return c.json({ ok: true });
 });
@@ -195,7 +195,7 @@ adminRoutes.post('/api/admin/editors/invite', requireRole('admin'), async (c) =>
         ON CONFLICT(user_id, role) DO UPDATE SET revoked_at = NULL, granted_at = excluded.granted_at, granted_by = excluded.granted_by
       `).bind(existingUser.id, body.data.role, c.get('user')!.id, timestamp),
       requireAttributeReplayAfterChange(getDatabase(c)),
-      ...trustContributorStatements(getDatabase(c), existingUser.id),
+      ...trustContributorStatements(getDatabase(c), existingUser.id, c.env?.ENABLE_UNCERTAIN_SUBMISSIONS === '1'),
     ]);
     return c.json({ ok: true, userId: existingUser.id });
   }

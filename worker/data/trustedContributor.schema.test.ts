@@ -22,6 +22,7 @@ const db: Database = {
   batch: async (items) => { const results = []; for (const item of items) results.push(await item.run()); return results; },
 };
 const rule = (id: string) => sqlite.prepare('SELECT review_status, pending_review_by, reviewed_by, reviewed_by_nickname, reviewed_at, updated_at FROM rules WHERE id = ?').get(id);
+const question = (id: string) => sqlite.prepare('SELECT review_status, visibility, reviewed_at FROM uncertain_rules WHERE id = ?').get(id);
 const game = (id: string) => sqlite.prepare('SELECT review_status, reviewed_by, reviewed_by_nickname FROM games WHERE id = ?').get(id);
 
 beforeAll(() => {
@@ -46,6 +47,10 @@ beforeAll(() => {
     UPDATE rules SET review_status = 'reviewed', pending_review_by = NULL, reviewed_by = 'u-admin', reviewed_by_nickname = 'Admin', reviewed_at = 5
       WHERE id IN ('r-reviewed', 'r-other');
     UPDATE rules SET pending_review_by = 'u-other' WHERE id = 'r-edited-by-other';
+    INSERT INTO uncertain_rules (id, game_id, question, created_by, created_at, updated_at, review_status, visibility, reviewed_at)
+    VALUES ('q-pending', 'g-reviewed', 'A?', 'u-new', 1, 1, 'pending', 'private', NULL),
+      ('q-reviewed', 'g-reviewed', 'B?', 'u-new', 1, 1, 'reviewed', 'public', 5),
+      ('q-other', 'g-other', 'C?', 'u-other', 1, 1, 'pending', 'private', NULL);
   `);
 });
 
@@ -59,6 +64,28 @@ describe('trusting a contributor', () => {
     expect(rule('r-other')).toMatchObject({ review_status: 'reviewed', reviewed_by_nickname: 'Admin' });
     expect(game('g-reviewed')).toEqual({ review_status: 'not_required', reviewed_by: null, reviewed_by_nickname: null });
     expect(game('g-other')).toMatchObject({ review_status: 'reviewed' });
+    expect(question('q-pending')).toEqual({ review_status: 'not_required', visibility: 'private', reviewed_at: null });
+    expect(question('q-reviewed')).toEqual({ review_status: 'not_required', visibility: 'public', reviewed_at: null });
+    expect(question('q-other')).toMatchObject({ review_status: 'pending' });
+  });
+
+  test('publishes a waiting question when member questions are open', async () => {
+    sqlite.exec(`INSERT INTO uncertain_rules (id, game_id, question, created_by, created_at, updated_at, review_status, visibility)
+      VALUES ('q-open', 'g-other', 'D?', 'u-admin', 1, 1, 'pending', 'private')`);
+    await db.batch(trustContributorStatements(db, 'u-admin', true));
+    expect(question('q-open')).toEqual({ review_status: 'not_required', visibility: 'public', reviewed_at: null });
+  });
+
+  test('the 0146 migration clears questions of current editors and admins only', () => {
+    sqlite.exec(`
+      INSERT INTO user_roles (user_id, role, granted_by, granted_at, revoked_at)
+      VALUES ('u-admin', 'admin', NULL, 1, NULL), ('u-other', 'editor', NULL, 1, 2);
+      INSERT INTO uncertain_rules (id, game_id, question, created_by, created_at, updated_at, review_status, visibility)
+      VALUES ('q-admin-old', 'g-other', 'E?', 'u-admin', 1, 1, 'pending', 'private');
+    `);
+    sqlite.exec(readFileSync('migrations/0146_trust_editor_uncertain_rules.sql', 'utf8'));
+    expect(question('q-admin-old')).toMatchObject({ review_status: 'not_required', visibility: 'private' });
+    expect(question('q-other')).toMatchObject({ review_status: 'pending' });
   });
 
   test('lets a general contributor keep six games waiting for review, but not a seventh', () => {
