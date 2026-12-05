@@ -208,7 +208,7 @@ test('an ordinary member has separate six-record allowances and can retry and su
     await expect(editorPage.getByText(gameName)).toBeVisible();
     expect((await page.request.get(questionListPath)).ok()).toBe(true);
     await editorPage.goto(`${gamePath}#question-${saved.id}`);
-    const row = editorPage.locator(`#question-${saved.id}`);
+    const row = editorPage.locator('.uncertain-rule-item', { has: editorPage.locator(`#question-${saved.id}`) });
     await row.getByRole('button', { name: '通過審核' }).click();
     await expect(row.getByRole('button', { name: '通過審核' })).toHaveCount(0);
     expect((await add(1)).status()).toBe(201);
