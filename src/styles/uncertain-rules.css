@@ -48,7 +48,7 @@
 .uncertain-question-error { margin: 0; }
 
 .uncertain-poll { display: grid; gap: 12px; min-width: 0; }
-.uncertain-rule-item > .uncertain-poll { margin: 4px 0; }
+.poll-dialog-question { margin: 0; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
 .uncertain-poll-options { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .uncertain-poll-option { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .uncertain-poll-option.is-selected { border-color: var(--green); }

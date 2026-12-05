@@ -103,6 +103,14 @@ test.describe('question-only home on a phone', () => {
     await expect(tabs.getByRole('tab', { name: names[0], exact: true })).toHaveAttribute('aria-selected', 'true');
     const card = rail.getByText(`${names[0]} 如何結算？`, { exact: true });
     await expect(card).toBeInViewport({ ratio: 0.9 });
+    const firstGame = rail.locator('.home-rail-game').filter({ hasText: names[0] });
+    await firstGame.getByRole('button', { name: '玩法投票' }).tap();
+    const poll = page.getByRole('dialog', { name: '玩法投票' });
+    await expect(poll).toContainText(`${names[0]} 如何結算？`);
+    await expect(poll.getByText('目前還沒有玩法選項。')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/u);
+    await poll.getByRole('button', { name: '關閉' }).tap();
+    await expect(poll).toHaveCount(0);
     await card.tap();
     await expect(page.locator('.uncertain-rule-item').getByText(`${names[0]} 如何結算？`, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: '不確定的桌遊規則首頁' }).tap();

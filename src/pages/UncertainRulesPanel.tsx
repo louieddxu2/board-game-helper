@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { QuestionCard } from '../components/QuestionCard';
 import { UncertainRuleFields, uncertainRuleInput, type UncertainRuleDraft } from '../components/UncertainRuleFields';
-import { UncertainRulePollPanel } from '../components/UncertainRulePollPanel';
+import { UncertainRulePollDialog } from '../components/UncertainRulePollDialog';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { buildUncertainRuleAiPrompt, buildUncertainRulePost } from '../lib/uncertainRulePost';
@@ -23,9 +23,8 @@ export const UncertainRulesPanel = ({ game, onGameReviewed }: {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<UncertainRule>();
   const [busyId, setBusyId] = useState<string>();
-  const { hash, state } = useLocation();
-  // A home card's 玩法投票 opens this question's poll on arrival.
-  const [openPollId, setOpenPollId] = useState<string | undefined>((state as { openPollId?: string } | null)?.openPollId);
+  const { hash } = useLocation();
+  const [openPollId, setOpenPollId] = useState<string>();
 
   const load = () => {
     setLoadFailed(false);
@@ -99,7 +98,7 @@ export const UncertainRulesPanel = ({ game, onGameReviewed }: {
           <span>一起問</span>
         </label>
         <QuestionCard question={rule} pollOpen={openPollId === rule.id}
-          onPoll={() => setOpenPollId((current) => current === rule.id ? undefined : rule.id)}
+          onPoll={() => setOpenPollId(rule.id)}
           onEdit={rule.canEdit !== false ? () => setEditing(rule) : undefined} />
         <div className="uncertain-rule-actions">
           {rule.canReview && <button type="button" className="text-action" disabled={busyId === rule.id} onClick={() => void review(rule)}>通過審核</button>}
@@ -109,7 +108,7 @@ export const UncertainRulesPanel = ({ game, onGameReviewed }: {
           </>}
           {(rule.canDelete !== false || rule.canWithdraw || rule.canReview) && <button type="button" className="danger-link" disabled={busyId === rule.id} onClick={() => void remove(rule)}>{removeAction(rule)}</button>}
         </div>
-        {openPollId === rule.id && <UncertainRulePollPanel ruleId={rule.id} />}
+        {openPollId === rule.id && <UncertainRulePollDialog ruleId={rule.id} question={rule.question} onClose={() => setOpenPollId(undefined)} />}
       </div>)}
     </div>
     {editing && <UncertainRuleEditor game={game} rule={editing} onClose={() => setEditing(undefined)}

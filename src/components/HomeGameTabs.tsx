@@ -9,7 +9,7 @@ const centerTab = (row: HTMLElement, index: number, behavior: ScrollBehavior) =>
   const tab = row.children[index] as HTMLElement | undefined;
   if (!tab) return;
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  row.scrollTo({ left: tab.offsetLeft + tab.offsetWidth / 2 - row.clientWidth / 2, behavior: reduceMotion ? 'auto' : behavior });
+  row.scrollTo?.({ left: tab.offsetLeft + tab.offsetWidth / 2 - row.clientWidth / 2, behavior: reduceMotion ? 'auto' : behavior });
 };
 
 // The selected tab scrolls each line that does not fit, back and forth; the others end in an ellipsis.

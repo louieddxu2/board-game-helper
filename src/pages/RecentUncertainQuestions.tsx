@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { HomeFeaturedRail } from '../components/HomeFeaturedRail';
 import { HomeRuleStack } from '../components/HomeRuleStack';
 import { QuestionCard } from '../components/QuestionCard';
 import { HomeRecentLink } from '../components/HomeRecentLink';
+import { UncertainRulePollDialog } from '../components/UncertainRulePollDialog';
 import { useSession } from '../context/SessionContext';
 import { secondaryGameName } from '../lib/gameSecondaryName';
 import { uncertainRulesApi } from '../lib/uncertainRulesApi';
@@ -39,8 +39,9 @@ export const useHomeQuestions = (enabled: boolean, includeFeatured = false) => {
 
 /** The question rail is the rule rail with question cards: the same window, stack and card per game. */
 export const HomeQuestionRail = ({ games, label, previewLines }: { games: FeaturedUncertainGame[]; label: string; previewLines: number }) => {
-  const navigate = useNavigate();
-  return <HomeFeaturedRail label={label} previewLines={previewLines} games={games.map(game => {
+  const [polling, setPolling] = useState<{ id: string; question: string }>();
+  return <>{polling && <UncertainRulePollDialog ruleId={polling.id} question={polling.question} onClose={() => setPolling(undefined)} />}
+  <HomeFeaturedRail label={label} previewLines={previewLines} games={games.map(game => {
     const href = `/games/${encodeURIComponent(game.gameSlug)}`;
     return {
       id: game.questions[0]?.id ?? game.gameId,
@@ -53,10 +54,10 @@ export const HomeQuestionRail = ({ games, label, previewLines }: { games: Featur
         href: `${href}#question-${encodeURIComponent(question.id)}`,
         label: `查看完整問題：${question.question}`,
         content: <QuestionCard question={question} previewLines={previewLines} hideTitle gameName={game.gameName} gameHref={href}
-          onPoll={() => navigate(`${href}#question-${encodeURIComponent(question.id)}`, { state: { openPollId: question.id } })} />,
+          pollOpen={polling?.id === question.id} onPoll={() => setPolling({ id: question.id, question: question.question })} />,
       }))} />,
     };
-  })} />;
+  })} /></>;
 };
 
 export const RecentUncertainQuestions = ({ data, failed, retry }: ReturnType<typeof useHomeQuestions>) => {

@@ -86,7 +86,7 @@ export const HomeFeaturedRail = ({ games, label, previewLines, children }: {
   const activeIndex = Math.min(railIndex, Math.max(0, games.length - 1));
 
   return <>
-    {games.length > 1 && <HomeGameTabs games={games} active={activeIndex} onSelect={showRailGame} label={label} />}
+    {games.length > 0 && <HomeGameTabs games={games} active={activeIndex} onSelect={showRailGame} label={label} />}
     <div className="home-rail-frame">
       <div ref={railRef} className={`rule-grid home-featured-rail${games.length && previewLines !== undefined ? ' has-cards' : ''}`}
         data-drag-scroll onTouchStart={cancelPending} onPointerDown={cancelPending} onWheel={cancelPending}
