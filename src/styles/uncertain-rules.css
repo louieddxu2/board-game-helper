@@ -31,17 +31,13 @@
 .uncertain-rule-editor-backdrop { z-index: 110; }
 .uncertain-rule-list { display: grid; gap: 4px; }
 .uncertain-rule-item { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.uncertain-rule-pick { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
-.uncertain-rule-pick input { margin-top: 4px; flex: none; width: auto; }
-.uncertain-rule-pick > span { display: grid; gap: 3px; min-width: 0; }
-.uncertain-rule-pick strong, .uncertain-rule-pick small { overflow-wrap: anywhere; }
-.uncertain-rule-pick small { color: var(--muted); }
+.uncertain-rule-pick { display: flex; align-items: center; gap: 8px; width: fit-content; color: var(--muted); font-size: 14px; cursor: pointer; }
+.uncertain-rule-pick input { margin: 0; flex: none; width: auto; }
 .uncertain-rule-status.unchecked { color: #a52f23; }
-.uncertain-rule-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-left: 26px; }
+.uncertain-rule-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .uncertain-rules-toolbar .button { min-height: 34px; height: 34px; padding: 0 12px; font-size: 13px; }
 .uncertain-rule-actions .text-action, .uncertain-rule-actions .danger-link { font-size: 14px; }
 .uncertain-rule-actions .text-action { color: var(--green); }
-.uncertain-rule-pick small.uncertain-rule-settings { color: var(--green); }
 .uncertain-rule-editor { width: min(620px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
 /* The record page bleeds these tracks under its number and remove columns; the edit dialog has neither. */
 .uncertain-rule-editor .uncertain-rule-fields.rule-input-fields > .rule-category-input,
@@ -52,7 +48,7 @@
 .uncertain-question-error { margin: 0; }
 
 .uncertain-poll { display: grid; gap: 12px; min-width: 0; }
-.uncertain-rule-item > .uncertain-poll { margin: 4px 0 4px 26px; }
+.uncertain-rule-item > .uncertain-poll { margin: 4px 0; }
 .uncertain-poll-options { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .uncertain-poll-option { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .uncertain-poll-option.is-selected { border-color: var(--green); }

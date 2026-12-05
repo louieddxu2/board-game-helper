@@ -1,4 +1,5 @@
-import type { FeaturedUncertainQuestion, RecentUncertainQuestion } from '../../src/shared/contentTypes';
+import type { FeaturedUncertainGame, RecentUncertainQuestion } from '../../src/shared/contentTypes';
+import { toUncertainRule, type UncertainRuleRow } from './uncertainRuleRecord';
 import type { Database } from './database';
 import { weeklyGameViews } from './gameViews';
 import { DAY_MS, HOME_RECENT_GAMES, HOME_RECENT_SCAN, taiwanDayStart } from './homeRecentGames';
@@ -53,20 +54,33 @@ export const queryRecentHomeQuestions = async (db: Database, admin: boolean): Pr
   }));
 };
 
-export const queryFeaturedHomeQuestions = async (db: Database, admin: boolean): Promise<FeaturedUncertainQuestion[]> => {
+const HOME_QUESTIONS_PER_GAME = 3;
+
+/** The viewed games' newest questions, up to three per game with the game's total, as the rule rail shows rules. */
+export const queryFeaturedHomeQuestions = async (db: Database, admin: boolean): Promise<FeaturedUncertainGame[]> => {
   const { predicate, updatedGameIndex } = homeQuestionScope[admin ? 'admin' : 'member'];
-  const { results = [] } = await db.statement(`
-    SELECT q.id, g.slug AS gameSlug, g.display_name AS gameName, g.english_name AS gameEnglishName,
-      q.question, q.created_at AS createdAt
+  const { results: games = [] } = await db.statement(`
+    SELECT g.id AS gameId, g.slug AS gameSlug, g.display_name AS gameName, g.english_name AS gameEnglishName
     FROM (${weeklyGameViews}) views
     CROSS JOIN games g ON g.id = views.game_id
-    CROSS JOIN uncertain_rules q ON q.id = (
-      SELECT id FROM uncertain_rules INDEXED BY ${updatedGameIndex}
-      WHERE game_id = g.id AND ${predicate} ORDER BY updated_at DESC, id DESC LIMIT 1
-    )
     WHERE g.visibility = 'public' AND g.merged_into_game_id IS NULL
+      AND EXISTS (SELECT 1 FROM uncertain_rules INDEXED BY ${updatedGameIndex} WHERE game_id = g.id AND ${predicate})
     ORDER BY views.view_count DESC, views.last_view_at DESC, g.id
     LIMIT ?
-  `).bind(HOME_RECENT_GAMES).all<FeaturedUncertainQuestion>();
-  return results;
+  `).bind(HOME_RECENT_GAMES).all<{ gameId: string; gameSlug: string; gameName: string; gameEnglishName: string | null }>();
+  if (games.length === 0) return [];
+  const reads = await db.batch(games.flatMap(({ gameId }) => [
+    db.statement(`
+      SELECT id, game_id, question, table_ruling, details, categories_json, player_counts_json, edition_notes_json,
+        checked_at, created_at, updated_at, created_by, review_status, visibility
+      FROM uncertain_rules INDEXED BY ${updatedGameIndex}
+      WHERE game_id = ? AND ${predicate} ORDER BY updated_at DESC, id DESC LIMIT ${HOME_QUESTIONS_PER_GAME}
+    `).bind(gameId),
+    db.statement(`SELECT COUNT(*) AS count FROM uncertain_rules INDEXED BY ${updatedGameIndex} WHERE game_id = ? AND ${predicate}`).bind(gameId),
+  ]));
+  return games.map(({ gameEnglishName, ...game }, index) => {
+    const questions = ((reads[index * 2].results ?? []) as UncertainRuleRow[]).map(row => toUncertainRule(row));
+    const count = Number((reads[index * 2 + 1].results?.[0] as { count: number } | undefined)?.count ?? questions.length);
+    return { ...game, ...(gameEnglishName ? { gameEnglishName } : {}), questionCount: Math.max(count, questions.length), questions };
+  });
 };

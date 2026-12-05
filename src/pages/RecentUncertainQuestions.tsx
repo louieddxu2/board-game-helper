@@ -1,22 +1,24 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { HomeFeaturedRail } from '../components/HomeFeaturedRail';
+import { HomeRuleStack } from '../components/HomeRuleStack';
+import { QuestionCard } from '../components/QuestionCard';
 import { HomeRecentLink } from '../components/HomeRecentLink';
 import { useSession } from '../context/SessionContext';
 import { secondaryGameName } from '../lib/gameSecondaryName';
 import { uncertainRulesApi } from '../lib/uncertainRulesApi';
-import type { FeaturedUncertainQuestion, RecentUncertainQuestion, UncertainHomeQuestions } from '../shared/contentTypes';
+import type { FeaturedUncertainGame, RecentUncertainQuestion, UncertainHomeQuestions } from '../shared/contentTypes';
 
 const heading = '近期新增的不確定規則';
 const addedDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' });
 const gameHref = ({ gameSlug }: RecentUncertainQuestion) => `/games/${encodeURIComponent(gameSlug)}`;
 
-const questionLink = (question: RecentUncertainQuestion, featured = false) => {
+const questionLink = (question: RecentUncertainQuestion) => {
   const { id, gameName, question: statement, createdAt } = question;
   const date = Number.isFinite(createdAt) ? new Date(createdAt) : undefined;
   const count = question.addedCount === undefined ? '' : ` ${question.addedCount} 題`;
   return <HomeRecentLink href={`${gameHref(question)}#question-${encodeURIComponent(id)}`} gameName={gameName} statement={statement}
-    className={featured ? 'home-question-card' : undefined}
-    date={!featured && date ? <time dateTime={date.toISOString()}>{addedDate.format(date)} 新增{count}</time> : undefined} />;
+    date={date ? <time dateTime={date.toISOString()}>{addedDate.format(date)} 新增{count}</time> : undefined} />;
 };
 
 export const useHomeQuestions = (enabled: boolean, includeFeatured = false) => {
@@ -35,14 +37,27 @@ export const useHomeQuestions = (enabled: boolean, includeFeatured = false) => {
   return { data: current?.data, failed: current?.failed, retry: () => { setResult(undefined); setAttempt(value => value + 1); } };
 };
 
-export const HomeQuestionRail = ({ questions, label }: { questions: FeaturedUncertainQuestion[]; label: string }) =>
-  <HomeFeaturedRail label={label} games={questions.map(question => ({
-    id: question.id,
-    name: question.gameName,
-    altName: secondaryGameName(question.gameName, question.gameEnglishName),
-    href: gameHref(question),
-    content: questionLink(question, true),
-  }))} />;
+/** The question rail is the rule rail with question cards: the same window, stack and card per game. */
+export const HomeQuestionRail = ({ games, label, previewLines }: { games: FeaturedUncertainGame[]; label: string; previewLines: number }) => {
+  const navigate = useNavigate();
+  return <HomeFeaturedRail label={label} previewLines={previewLines} games={games.map(game => {
+    const href = `/games/${encodeURIComponent(game.gameSlug)}`;
+    return {
+      id: game.questions[0]?.id ?? game.gameId,
+      name: game.gameName,
+      altName: secondaryGameName(game.gameName, game.gameEnglishName),
+      href,
+      countLabel: `${game.questionCount} 題`,
+      content: <HomeRuleStack gameHref={href} publishedRuleCount={game.questionCount} cards={game.questions.map(question => ({
+        id: question.id,
+        href: `${href}#question-${encodeURIComponent(question.id)}`,
+        label: `查看完整問題：${question.question}`,
+        content: <QuestionCard question={question} previewLines={previewLines} hideTitle gameName={game.gameName} gameHref={href}
+          onPoll={() => navigate(`${href}#question-${encodeURIComponent(question.id)}`, { state: { openPollId: question.id } })} />,
+      }))} />,
+    };
+  })} />;
+};
 
 export const RecentUncertainQuestions = ({ data, failed, retry }: ReturnType<typeof useHomeQuestions>) => {
   const questions = data?.questions;

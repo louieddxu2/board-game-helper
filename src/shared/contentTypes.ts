@@ -141,13 +141,19 @@ export interface RecentUncertainQuestion {
   addedCount?: number;
 }
 
-export interface FeaturedUncertainQuestion extends RecentUncertainQuestion {
+/** A viewed game on the home rail: its newest questions, up to three, and how many it has in all. */
+export interface FeaturedUncertainGame {
+  gameId: string;
+  gameSlug: string;
+  gameName: string;
   gameEnglishName?: string;
+  questionCount: number;
+  questions: UncertainRule[];
 }
 
 export interface UncertainHomeQuestions {
   questions: RecentUncertainQuestion[];
-  featured?: FeaturedUncertainQuestion[];
+  featured?: FeaturedUncertainGame[];
 }
 
 export interface UncertainRulePoll {

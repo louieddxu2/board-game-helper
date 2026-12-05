@@ -5,19 +5,25 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => ({
 })[character]!);
 
 /** The copied and shared body: the game name (when known), then the rule's sections, one per line. */
-const ruleLines = (rule: RuleCard, gameName?: string) => [
+const ruleLines = (rule: RuleCard, gameName?: string) => contentLines([
   ...(gameName?.trim() ? [gameName.trim()] : []),
   `✅ ${rule.statement}`,
   ...(rule.commonMistake ? [`❌ ${rule.commonMistake}`] : []),
   ...(rule.details ? [`🔍 ${rule.details}`] : []),
-].join('\n').split(/\r\n|\r|\n/);
+]);
 
 /**
  * Each line carries its own link and lines are joined by `<br>` outside the links, so the
  * paste stays one paragraph. Rich editors such as 方格子 drop a `<br>` inside a link.
  */
 export function buildRuleClipboard(rule: RuleCard, url: string, gameName?: string) {
-  const lines = ruleLines(rule, gameName);
+  return buildLinesClipboard(ruleLines(rule, gameName), url);
+}
+
+/** Splits each entry on its own line breaks, so a multi-line field still pastes as separate lines. */
+export const contentLines = (entries: string[]) => entries.join('\n').split(/\r\n|\r|\n/);
+
+export function buildLinesClipboard(lines: string[], url: string) {
   const href = escapeHtml(url);
   return {
     text: lines.join('\n'),
@@ -33,8 +39,10 @@ export function buildRuleShareText(rule: RuleCard, gameName?: string) {
   return ruleLines(rule, gameName).join('\n');
 }
 
-export async function copyRuleContent(rule: RuleCard, url: string, gameName?: string) {
-  const { text, html } = buildRuleClipboard(rule, url, gameName);
+export const copyRuleContent = (rule: RuleCard, url: string, gameName?: string) => copyLines(ruleLines(rule, gameName), url);
+
+export async function copyLines(lines: string[], url: string) {
+  const { text, html } = buildLinesClipboard(lines, url);
   if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
     try {
       await navigator.clipboard.write([new ClipboardItem({

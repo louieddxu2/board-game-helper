@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), showToast: vi.fn(), confirm: vi.fn(),
 }));
 vi.mock('../lib/uncertainRulesApi', () => ({ uncertainRulesApi: { list: mocks.list, create: mocks.create, update: mocks.update, remove: mocks.remove } }));
-vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
+vi.mock('../context/ToastContext', async () => ({ ToastContext: (await import('react')).createContext(undefined), useToast: () => ({ showToast: mocks.showToast }) }));
 vi.mock('../context/ConfirmContext', () => ({ useConfirm: () => ({ confirm: mocks.confirm }) }));
 
 const game = { id: 'g1', slug: 'bean', displayName: '柏林咖啡館', englishName: 'Seize the Bean', aliases: [], rules: [] } as unknown as GameDetail;
@@ -62,7 +62,9 @@ test('editing a question saves every setting it carries', async () => {
   mocks.list.mockResolvedValue({ uncertainRules: [questionWithPreference] });
   mocks.update.mockResolvedValue({ uncertainRule: { ...questionWithPreference, playerCounts: [2], details: '兩人局' } });
   renderDialog();
-  expect(await screen.findByText('我傾向這樣玩：平分')).toBeInTheDocument();
+  expect(await screen.findByText('平分')).toBeInTheDocument();
+  // The preference is a labelled note in the same card body a rule uses for its mistake.
+  expect(within(item('平手怎麼算？')).getByText('平分').closest('.question-ruling-note')).toHaveTextContent('傾向玩法平分');
   await user.click(within(item('平手怎麼算？')).getByRole('button', { name: '編輯' }));
   const question = screen.getByLabelText(/不確定的問題/);
   expect(question).toHaveFocus();
@@ -70,7 +72,7 @@ test('editing a question saves every setting it carries', async () => {
   await user.type(screen.getByLabelText('補充說明'), '兩人局');
   await user.click(screen.getByRole('button', { name: '儲存' }));
   expect(mocks.update).toHaveBeenCalledWith('g1', 'b', { question: '平手怎麼算？', tableRuling: '平分', details: '兩人局', categories: [], playerCounts: [], editionNotes: [] });
-  expect(await screen.findByText('2 人')).toBeInTheDocument();
+  expect(await screen.findByText('👥 2 人')).toBeInTheDocument();
 });
 
 test('an empty list offers to note the first question', async () => {

@@ -225,7 +225,7 @@ test('review exposes only approved questions and keeps the original poll permiss
   expect(await (await admin.send(recentPath, 'GET')).json())
     .toEqual({ questions: [expect.objectContaining({ question: '舊有私有問題', createdAt: expect.any(Number), addedCount: 1 })] });
   expect(await (await admin.send(featuredPath, 'GET')).json())
-    .toMatchObject({ featured: [{ question: '舊有私有問題' }] });
+    .toMatchObject({ featured: [{ questionCount: 1, questions: [{ question: '舊有私有問題' }] }] });
   expect(await (await other.send(featuredPath, 'GET')).json()).toEqual({ questions: [], featured: [] });
   expect((await as({ id: 'ur-other', roles: [] }).send(featuredPath, 'GET')).status).toBe(403);
   expect((await other.send(poll, 'GET')).status).toBe(404);
@@ -242,7 +242,7 @@ test('review exposes only approved questions and keeps the original poll permiss
   expect(await (await other.send(featuredPath, 'GET')).json())
     .toEqual({
       questions: [expect.objectContaining({ id: question.id, createdAt: question.createdAt, addedCount: 1 })],
-      featured: [expect.objectContaining({ id: question.id })],
+      featured: [expect.objectContaining({ questionCount: 1, questions: [expect.objectContaining({ id: question.id })] })],
     });
   expect((await other.send(`${poll}/options`, 'POST', { ...option, id: crypto.randomUUID() })).status).toBe(403);
   expect((await other.send(`${poll}/vote`, 'PUT', { previousOptionId: null, optionId: option.id })).status).toBe(200);

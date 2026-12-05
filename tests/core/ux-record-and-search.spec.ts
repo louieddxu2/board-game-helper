@@ -112,7 +112,7 @@ for (const mobile of [true, false]) {
       ]);
       expect(saves).toHaveLength(1);
       await expect(page).toHaveURL(/\/games\/[^/]+#question-/u);
-      await expect(page.getByText('我傾向這樣玩：同分就平分獎勵')).toBeVisible();
+      await expect(page.locator('.question-ruling-note').filter({ hasText: '同分就平分獎勵' })).toBeVisible();
 
       const savedQuestion = page.locator('.uncertain-rule-item').filter({ hasText: '同分怎麼算？' });
       await activate(savedQuestion.getByRole('button', { name: '編輯' }));

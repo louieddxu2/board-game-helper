@@ -101,7 +101,7 @@ test.describe('question-only home on a phone', () => {
     for (const position of [0.7, 0.55, 0.4, 0.25, 0.1]) await touch('touchMove', box.x + box.width * position);
     await touch('touchEnd');
     await expect(tabs.getByRole('tab', { name: names[0], exact: true })).toHaveAttribute('aria-selected', 'true');
-    const card = rail.getByRole('link', { name: /第一款 .*如何結算/ });
+    const card = rail.getByText(`${names[0]} 如何結算？`, { exact: true });
     await expect(card).toBeInViewport({ ratio: 0.9 });
     await card.tap();
     await expect(page.locator('.uncertain-rule-item').getByText(`${names[0]} 如何結算？`, { exact: true })).toBeVisible();

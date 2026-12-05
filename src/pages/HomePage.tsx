@@ -310,7 +310,7 @@ const ExploreHome = ({ onShowPersonal, browseMode }: { onShowPersonal?: () => vo
       </>}
       {featuredQuestions.length > 0 && <>
         {showBothRails && <h3 className="home-rail-heading">不確定的桌遊規則</h3>}
-        <HomeQuestionRail questions={featuredQuestions} label={showBothRails ? '近期常被查閱的遊戲・不確定的桌遊規則' : '近期常被查閱的遊戲'} />
+        <HomeQuestionRail games={featuredQuestions} previewLines={RULE_WINDOW_LINES} label={showBothRails ? '近期常被查閱的遊戲・不確定的桌遊規則' : '近期常被查閱的遊戲'} />
       </>}
     </section>}
     <AdSlot placement="home-after-game-exploration" />

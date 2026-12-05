@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({ isAdmin: true, listUncertain: vi.fn() }));
 vi.mock('../context/SessionContext', () => ({
   useSession: () => ({ user: { id: 'admin-1', roles: ['admin'] }, canEdit: true, isAdmin: mocks.isAdmin }),
 }));
-vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('../context/ToastContext', async () => ({ ToastContext: (await import('react')).createContext(undefined), useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../context/ConfirmContext', () => ({ useConfirm: () => ({ confirm: vi.fn() }) }));
 vi.mock('../lib/api', () => ({
   ApiError: class ApiError extends Error {},

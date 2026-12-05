@@ -51,9 +51,8 @@ uncertainRuleDiscovery.get('/api/uncertain-rules/recent', requireUser, async (c)
   if (!admin && c.env?.ENABLE_UNCERTAIN_SUBMISSIONS !== '1') return c.json({ error: 'forbidden' }, 403);
   setNoCache(c);
   const db = getDatabase(c);
-  const [questions, featured] = await Promise.all([
-    queryRecentHomeQuestions(db, admin),
-    c.req.query('include') === 'featured' ? queryFeaturedHomeQuestions(db, admin) : undefined,
-  ]);
+  // Each read is one D1 batch; batches run one after another.
+  const questions = await queryRecentHomeQuestions(db, admin);
+  const featured = c.req.query('include') === 'featured' ? await queryFeaturedHomeQuestions(db, admin) : undefined;
   return c.json({ questions, featured });
 });
